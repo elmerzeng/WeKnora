@@ -158,6 +158,30 @@ PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=https://your-playwright-mirror.example.com \
 
 `APT_MIRROR` 需传入保留 `/debian` 和 `/debian-security` 路径结构的镜像站根地址；Playwright 制品源需保留官方制品的路径结构。仅配置 WebKit 时优先使用 `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST`，它的优先级高于通用的 `PLAYWRIGHT_DOWNLOAD_HOST`。
 
+app 镜像在国内构建时，除 `APK_MIRROR_ARG`（Debian apt 主机名）外，还可以切换 Rust 工具链、crates、npm、pip 与 uv 安装器的下载源：
+
+```bash
+APK_MIRROR_ARG=mirrors.ustc.edu.cn \
+RUSTUP_DIST_SERVER=https://mirrors.ustc.edu.cn/rust-static \
+RUSTUP_UPDATE_ROOT=https://mirrors.ustc.edu.cn/rust-static/rustup \
+CARGO_REGISTRY_MIRROR=https://mirrors.ustc.edu.cn/crates.io-index \
+NPM_REGISTRY=https://registry.npmmirror.com \
+PIP_INDEX_URL=https://mirrors.ustc.edu.cn/pypi/simple \
+./scripts/build_images.sh --app
+```
+
+| 变量 | 作用 | 留空时 |
+| --- | --- | --- |
+| `APK_MIRROR_ARG` | apt 主机名，替换 `deb.debian.org`，不带路径 | 官方 Debian 源 |
+| `APK_BOOTSTRAP_MIRROR` | 首装 CA 证书这一步用的纯 HTTP 镜像主机名；不设则先访问官方源，容器网络到 `deb.debian.org` 慢时每个 apt 阶段会多花约 25 分钟 | 官方 Debian 源 |
+| `RUSTUP_DIST_SERVER` / `RUSTUP_UPDATE_ROOT` | rustup 的工具链与自更新分发站 | `static.rust-lang.org` |
+| `CARGO_REGISTRY_MIRROR` | crates 稀疏索引地址（编译 anydoc 用） | `crates.io` |
+| `NPM_REGISTRY` | BrowserSkill 前端构建的 npm registry | npmjs 官方源 |
+| `PIP_INDEX_URL` | 运行层 `pip install` 的索引地址 | 默认 PyPI |
+| `UV_INSTALLER_GITHUB_BASE_URL` | uv 安装器下载的 GitHub 前缀 | `releases.astral.sh` |
+
+Rust 工具链与 anydoc 静态库的构建层位于源码复制之前，所以只改 Go、前端或文档不会触发重新安装 Rust 或重编 anydoc；反之，调大或调小 `WITH_ANYDOC`、更换 `RUSTUP_*` 或 `CARGO_REGISTRY_MIRROR` 都会重建该层。
+
 ## 四、Makefile 部署相关目标速查
 
 | 目标 | 作用 |
@@ -192,7 +216,7 @@ PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=https://your-playwright-mirror.example.com \
 
 `helm/Chart.yaml`：apiVersion v2，chart 名 `weknora`，chart 0.1.1 的 appVersion 为 `v0.9.1`，默认 app、frontend 和 docreader 均使用这个镜像标签，要求 Kubernetes >= 1.25.0。
 
-Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.18.9-pg17`，与 Compose 的版本不同）、`redis`（`redis:7-alpine`），并可选启用 `minio` 与 `neo4j`。
+Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.25.11-pg17`，与 Compose 一致）、`redis`（`redis:7-alpine`），并可选启用 `minio` 与 `neo4j`。
 
 `helm/values.yaml` 关键配置：
 

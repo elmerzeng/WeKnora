@@ -709,7 +709,26 @@ export default {
       apiToken: 'API 令牌',
       apiTokenHint: '在 Seafile「设置 → Web API 令牌」中生成；账号对所选资料库有读权限即可，令牌不会随文件下载请求发送。',
       singleLibraryOnly: '一个数据源只能同步一个资料库，请先取消已选资料库中的内容再改选。',
-      selectionRequired: '请至少勾选一个资料库、目录或文件'
+      selectionRequired: '请至少勾选一个资料库、目录或文件'    },
+    wecom: {
+      corpId: '企业 ID（CorpID）',
+      corpIdHint: '在「企业微信管理后台 → 我的企业 → 企业信息」底部复制企业 ID。',
+      corpSecret: '应用 Secret',
+      corpSecretHint: '在「应用管理 → 自建应用 → Secret」中获取。应用需被加入「协作 → 微盘 → API → 可调用接口的应用」。',
+      apiBaseUrl: 'API 地址（可选）',
+      apiBaseUrlHint: '留空使用 https://qyapi.weixin.qq.com；私有代理可填写自定义地址。',
+      spacePlaceholder: '输入微盘空间 spaceid',
+      spaceHint: '打开微盘空间，从浏览器地址栏或空间设置中复制 spaceid。应用需对该空间有预览权限。',
+      spaceRequired: '请输入微盘空间 spaceid',
+      spaceLoad: '加载空间',
+      spaceLoadHint: '微盘未提供「列出空间」的接口，请先指定要同步的空间。',
+      placeholderTitle: '请先加载微盘空间',
+      placeholderDesc: '在上方输入 spaceid 并点击「加载空间」，然后勾选要同步的文件夹或文件。',
+      spaceLabel: '微盘空间',
+      selectionRequired: '请至少勾选一个文件夹或文件',
+      docIdsLabel: '微文档 docid 绑定（可选）',
+      docIdsPlaceholder: '每行一条 fileid:docid 映射，例如\ns.wwxxx_w3.xxx:docid-xxx',
+      docIdsHint: '企业微信仅在应用创建文档时返回 docid；微盘列表只给出 fileid 和访问链接。填写绑定后，已绑定的在线文档、表格和收集表会出现在资源树并可同步。应用只能读取自己创建的文档。'
     },
     resourceHint: '选择要同步的内容空间/文件夹',
     untitled: '无标题',
@@ -732,6 +751,10 @@ export default {
     guideStep1_seafile: '登录 Seafile，确认账号至少拥有一个未加密资料库的读取权限',
     guideStep2_seafile: '在「设置 → Web API 令牌」中生成或重新生成令牌',
     guideStep3_seafile: '回到这里填入新令牌并点重新加载',
+    noResourcesDesc_wecom: '该空间为空，或应用没有列出文件的权限',
+    guideStep1_wecom: '在企业微信管理后台创建自建应用并获取 CorpID 与 Secret',
+    guideStep2_wecom: '将应用加入「协作 → 微盘 → API → 可调用接口的应用」',
+    guideStep3_wecom: '确认应用对目标微盘空间有预览权限，然后回到这里点重新加载',
     permissionDocLink: '查看飞书知识库权限配置文档',
     syncScheduleLabel: '同步频率',
     conflictLabel: '冲突策略',
@@ -828,7 +851,9 @@ export default {
       wikiSpace: '知识库空间',
       docCategory: '文档标签',
       book: '语雀知识库',
-      library: 'Seafile 资料库'
+      library: 'Seafile 资料库',
+      wecomSpace: '企业微信微盘空间',
+      wecomWeDoc: '企业微信微文档'
     },
     resourceUnavailable: '已删除或不可用',
     scheduleHuman: {
@@ -882,7 +907,8 @@ export default {
       rss: '同步 RSS / Atom 订阅源中的文章',
       gitlab: '同步 GitLab 项目中的文件',
       nextcloud: '通过 WebDAV 同步 Nextcloud 中的目录与文件',
-      seafile: '同步 Seafile 资料库中的目录与文件'
+      seafile: '同步 Seafile 资料库中的目录与文件',
+      wecom: '同步企业微信微盘指定空间中的文件'
     },
     connector: {
       wecom_drive: '企业微信微盘',
@@ -898,7 +924,8 @@ export default {
       rss: 'RSS / Atom 订阅',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      wecom: '企业微信微盘'
     },
     logDetail: {
       startTime: '开始时间',
@@ -988,7 +1015,18 @@ export default {
       seafile_source_changed: 'Seafile 文件在获取过程中发生变化，下次同步将重试。',
       seafile_invalid_response: 'Seafile 返回了无法解析的响应，请检查服务器版本与反向代理配置。',
       seafile_ssrf_blocked: 'Seafile 文件下载地址被 SSRF 策略拦截，请将 fileserver 域名加入 SSRF_WHITELIST。',
-      seafile_fetch_failed: '从 Seafile 获取文件失败，下次同步将重试。'
+      seafile_fetch_failed: '从 Seafile 获取文件失败，下次同步将重试。',
+      wecom_permission_denied: '无权访问该企业微信微盘文件，请检查应用对该空间的权限。',
+      wecom_not_found: '企业微信微盘文件不存在或已被移动，下次同步将重试。',
+      wecom_file_too_large: '企业微信微盘文件超过大小限制，请调大 MAX_FILE_SIZE_MB 或缩小该文件。',
+      wecom_empty_file: '企业微信微盘文件内容为空，已跳过。',
+      wecom_source_changed: '企业微信微盘文件在获取过程中发生变化，下次同步将重试。',
+      wecom_invalid_response: '企业微信返回了无法解析的响应，请稍后重试或检查 API 地址配置。',
+      wecom_ssrf_blocked: '企业微信文件下载地址被 SSRF 策略拦截，请将下载域名加入 SSRF_WHITELIST。',
+      wecom_fetch_failed: '从企业微信微盘获取文件失败，下次同步将重试。',
+      wecom_token_rejected: '企业微信拒绝了应用凭证，请检查 CorpID / Secret，并确认应用已加入微盘「可调用接口的应用」。',
+      wecom_wedoc_unsupported: '幻灯片或未绑定 docid 的微文档已跳过。如需同步在线文档/表格/收集表，请在数据源设置中填写 docid 绑定。',
+      wecom_wedoc_permission: '应用无权读取该微文档：企业微信仅允许应用读取自己创建并保存 docid 的文档，请确认 docid 来源与应用权限。'
     }
   },
   mcp: {

@@ -109,15 +109,18 @@ app:
   # Ref: https://github.com/Tencent/WeKnora/blob/main/docker-compose.yml
   env:
     GIN_MODE: release
-    # -- Retrieval driver: postgres, elasticsearch_v7, elasticsearch_v8, qdrant
-    RETRIEVE_DRIVER: postgres
+    # -- Retrieval driver. Comma-separated to combine, e.g. "postgres,qdrant".
+    # Empty means: qdrant when qdrant.enabled, else postgres. A value set here
+    # always wins, so components can be enabled without forcing their driver.
+    RETRIEVE_DRIVER: ""
     # -- Storage type: local, minio, cos, tos, s3
-    STORAGE_TYPE: local
+    # Empty means: minio when minio.enabled, else local. A value set here wins.
+    STORAGE_TYPE: ""
     LOCAL_STORAGE_BASE_DIR: /data/files
     AUTO_RECOVER_DIRTY: "true"
     STREAM_MANAGER_TYPE: redis
     CONCURRENCY_POOL_SIZE: "5"
-    TZ: UTC
+    TZ: Asia/Shanghai
     # Docker sandbox talks to a local Engine API (often docker.sock = host root).
     # Leave false unless this is a private single-node install that also mounts
     # the daemon socket or points at a remote tcp:// daemon with TLS.
@@ -276,6 +279,9 @@ docreader:
 
   # -- Environment variables
   env:
+    # -- Container timezone. Compose defaults to Asia/Shanghai; the chart kept
+    # UTC. Parsed document timestamps follow this.
+    TZ: Asia/Shanghai
     STORAGE_TYPE: local
 
   # -- Service configuration
@@ -308,8 +314,8 @@ postgresql:
   image:
     # -- Image repository (ParadeDB for vector search)
     repository: paradedb/paradedb
-    # -- Image tag
-    tag: v0.18.9-pg17
+    # -- Image tag (matches docker-compose.yml)
+    tag: v0.25.11-pg17
 
   # -- Resource requests and limits
   resources:
@@ -503,9 +509,30 @@ minio:
   rootUser: minioadmin
   # -- Root password (REQUIRED if enabled)
   rootPassword: ""
+  # -- Service name override (empty keeps "minio")
+  service:
+    name: ""
+  # -- Bucket the app uses. Created by an init container on startup.
+  bucket: weknora
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # -- Container security context
+  securityContext:
+    allowPrivilegeEscalation: false
   persistence:
     enabled: true
     size: 20Gi
+    # -- Use existing PVC (leave empty to create new)
+    existingClaim: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
 # -- Neo4j configuration (Knowledge Graph)
 # Equivalent to: docker compose --profile neo4j
@@ -569,6 +596,25 @@ qdrant:
     repository: qdrant/qdrant
     # -- Image tag (matches docker-compose.yml)
     tag: "v1.16.2"
+  # -- Service name override (empty keeps "qdrant")
+  service:
+    name: ""
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # -- Container security context
+  securityContext:
+    allowPrivilegeEscalation: false
   persistence:
     enabled: true
     size: 10Gi
+    # -- Use existing PVC (leave empty to create new)
+    existingClaim: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

@@ -72,6 +72,7 @@ import (
 	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
+	wecomConnector "github.com/Tencent/WeKnora/internal/datasource/connector/wecom"
 	wecomdriveConnector "github.com/Tencent/WeKnora/internal/datasource/connector/wecomdrive"
 	yuqueConnector "github.com/Tencent/WeKnora/internal/datasource/connector/yuque"
 	"github.com/Tencent/WeKnora/internal/event"
@@ -2279,6 +2280,9 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	}
 	if err := registry.Register(nextcloudConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))
+	}
+	if err := registry.Register(wecomConnector.NewConnector()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("register wecom connector: %w", err))
 	}
 
 	// Future connectors will be registered here:

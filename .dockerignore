@@ -44,6 +44,11 @@ WeKnora-lite
 /build/
 /artifacts/browserskill/
 cmd/desktop/build/bin/
+# anydoc-lib/anydoc 的宿主机产物（含 ~300MB 的 target/）。它们在镜像里由
+# Dockerfile.app 的构建层重新生成；带进上下文会覆盖掉镜像内刚构建好的静态库。
+third_party/anydoc-go/target/
+third_party/anydoc-go/lib/
+third_party/anydoc-go/patched-anydoc/
 
 # 本地数据 / 模型文件
 /models/

@@ -661,6 +661,42 @@ test('Seafile requires a selection before the strategy step', async () => {
   } finally { f.close() }
 })
 
+test('WeCom takes a spaceid root, lists its tree lazily and requires a selection', async () => {
+  const f = await fixture({ create: true })
+  try {
+    const def = f.vm.connectorDefs.find((def: any) => def.type === 'wecom')
+    assert.ok(def?.available)
+    assert.equal(def.fields.find((field: any) => field.key === 'corp_secret')?.secret, true)
+    assert.deepEqual([...def.fields].map((field: any) => field.key), ['corp_id', 'corp_secret', 'api_base_url'])
+    f.vm.selectType(def)
+    assert.equal(f.vm.form.name, 'datasource.connector.wecom')
+    f.vm.form.config.credentials = { corp_id: 'ww-test', corp_secret: 'secret-for-tests' }
+    // An empty selection is refused before the strategy step.
+    f.vm.step = 2
+    f.vm.driveFolderToken = 'space-1'
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    assert.deepEqual(f.warnings, ['datasource.wecom.selectionRequired'])
+    // Selecting the space root syncs the whole space: resource_ids == [spaceid].
+    f.vm.selectedResourceIds = ['space-1']
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+  } finally { f.close() }
+})
+
+test('WeCom persists doc_ids bindings from the settings step', async () => {
+  const f = await fixture({ create: true })
+  try {
+    const def = f.vm.connectorDefs.find((def: any) => def.type === 'wecom')
+    f.vm.selectType(def)
+    f.vm.form.config.credentials = { corp_id: 'ww-test', corp_secret: 'secret-for-tests' }
+    f.vm.wecomDocIDs = 'file-1:docid-1'
+    assert.equal(f.vm.form.config.settings.doc_ids, 'file-1:docid-1')
+    f.vm.wecomDocIDs = '   '
+    assert.equal(f.vm.form.config.settings.doc_ids, undefined)
+  } finally { f.close() }
+})
+
 test('Nextcloud declares an app password and requires an explicit root selection', async () => {
   const f = await fixture({ create: true, resources: [
     { external_id: '/', name: 'Nextcloud', type: 'directory', has_children: true },

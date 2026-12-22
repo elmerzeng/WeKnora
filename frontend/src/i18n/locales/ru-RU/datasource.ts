@@ -709,7 +709,26 @@ export default {
       apiToken: 'API-токен',
       apiTokenHint: 'Создайте его в Seafile: «Настройки → Web API токен». Учётной записи достаточно прав на чтение выбранных библиотек; токен не передаётся при скачивании файлов.',
       singleLibraryOnly: 'Один источник данных синхронизирует одну библиотеку. Снимите текущий выбор, прежде чем выбрать другую библиотеку.',
-      selectionRequired: 'Выберите хотя бы одну библиотеку, папку или файл'
+      selectionRequired: 'Выберите хотя бы одну библиотеку, папку или файл'    },
+    wecom: {
+      corpId: 'Corp ID',
+      corpIdHint: 'Скопируйте в консоли WeCom: «Моя компания → Сведения о компании».',
+      corpSecret: 'Secret приложения',
+      corpSecretHint: 'Берётся в разделе «Управление приложениями → Самописное приложение → Secret». Приложение нужно добавить в «Совместная работа → WeDrive → API → приложения с доступом к API».',
+      apiBaseUrl: 'Адрес API (необязательно)',
+      apiBaseUrlHint: 'Оставьте пустым для https://qyapi.weixin.qq.com; укажите свой origin при работе через прокси.',
+      spacePlaceholder: 'Введите spaceid пространства WeDrive',
+      spaceHint: 'Откройте пространство WeDrive и скопируйте spaceid из адресной строки или настроек пространства. Приложению нужен доступ на просмотр.',
+      spaceRequired: 'Введите spaceid пространства WeDrive',
+      spaceLoad: 'Загрузить пространство',
+      spaceLoadHint: 'В WeDrive нет API списка пространств, поэтому пространство нужно указать вручную.',
+      placeholderTitle: 'Сначала загрузите пространство WeDrive',
+      placeholderDesc: 'Введите spaceid выше и нажмите «Загрузить пространство», затем выберите папки или файлы для синхронизации.',
+      spaceLabel: 'Пространство WeDrive',
+      selectionRequired: 'Выберите хотя бы одну папку или файл',
+      docIdsLabel: 'Привязки docid для WeDoc (необязательно)',
+      docIdsPlaceholder: 'По одной паре fileid:docid в строке, например\ns.wwxxx_w3.xxx:docid-xxx',
+      docIdsHint: 'WeCom возвращает docid только при создании документа приложением; список WeDrive содержит лишь fileid и ссылку. Привязанные документы, таблицы и формы появятся в дереве и будут синхронизироваться. Приложение может читать только созданные им документы.'
     },
     resourceHint: 'Выберите пространства или папки для синхронизации',
     untitled: 'Без названия',
@@ -732,6 +751,10 @@ export default {
     guideStep1_seafile: 'Войдите в Seafile и убедитесь, что у аккаунта есть доступ на чтение хотя бы к одной незашифрованной библиотеке',
     guideStep2_seafile: 'Создайте или пересоздайте токен в разделе «Настройки → Web API токен»',
     guideStep3_seafile: 'Вернитесь сюда, введите новый токен и нажмите Повторить',
+    noResourcesDesc_wecom: 'Пространство пусто, или у приложения нет прав на список файлов',
+    guideStep1_wecom: 'Создайте самописное приложение в консоли WeCom и получите Corp ID и Secret',
+    guideStep2_wecom: 'Добавьте приложение в «Совместная работа → WeDrive → API → приложения с доступом к API»',
+    guideStep3_wecom: 'Убедитесь, что у приложения есть доступ на просмотр нужного пространства, и перезагрузите список здесь',
     permissionDocLink: 'Документация по настройке прав доступа',
     syncScheduleLabel: 'Расписание синхронизации',
     conflictLabel: 'Стратегия конфликтов',
@@ -828,7 +851,9 @@ export default {
       wikiSpace: 'Пространство вики',
       docCategory: 'Тег документа',
       book: 'База знаний Yuque',
-      library: 'Библиотека Seafile'
+      library: 'Библиотека Seafile',
+      wecomSpace: 'Пространство WeDrive',
+      wecomWeDoc: 'Документ WeDoc'
     },
     resourceUnavailable: 'Удалено или недоступно',
     scheduleHuman: {
@@ -882,7 +907,8 @@ export default {
       rss: 'Синхронизация статей из лент RSS / Atom',
       gitlab: 'Синхронизация файлов из проектов GitLab',
       nextcloud: 'Синхронизация папок и файлов Nextcloud через WebDAV',
-      seafile: 'Синхронизация папок и файлов из библиотек Seafile'
+      seafile: 'Синхронизация папок и файлов из библиотек Seafile',
+      wecom: 'Синхронизация файлов из пространства WeCom (企业微信) WeDrive'
     },
     connector: {
       wecom_drive: 'WeCom Диск',
@@ -898,7 +924,8 @@ export default {
       rss: 'RSS / Atom лента',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      wecom: 'WeCom WeDrive'
     },
     logDetail: {
       startTime: 'Время начала',
@@ -988,7 +1015,18 @@ export default {
       seafile_source_changed: 'Файл Seafile изменился во время получения; при следующей синхронизации попытка повторится.',
       seafile_invalid_response: 'Seafile вернул ответ, который не удалось разобрать. Проверьте версию сервера и обратный прокси.',
       seafile_ssrf_blocked: 'URL скачивания Seafile заблокирован политикой SSRF. Добавьте хост fileserver в SSRF_WHITELIST.',
-      seafile_fetch_failed: 'Не удалось получить файл из Seafile; при следующей синхронизации попытка повторится.'
+      seafile_fetch_failed: 'Не удалось получить файл из Seafile; при следующей синхронизации попытка повторится.',
+      wecom_permission_denied: 'Нет доступа к этому файлу WeCom WeDrive; проверьте права приложения на пространство.',
+      wecom_not_found: 'Файл WeCom WeDrive не существует или был перемещён; следующая синхронизация повторит попытку.',
+      wecom_file_too_large: 'Файл WeCom WeDrive превышает лимит размера; увеличьте MAX_FILE_SIZE_MB или уменьшите файл.',
+      wecom_empty_file: 'Файл WeCom WeDrive пуст и пропущен.',
+      wecom_source_changed: 'Файл WeCom WeDrive изменился во время загрузки; следующая синхронизация повторит попытку.',
+      wecom_invalid_response: 'WeCom вернул неразбираемый ответ; повторите позже или проверьте адрес API.',
+      wecom_ssrf_blocked: 'URL загрузки WeCom заблокирован политикой SSRF; добавьте хост загрузки в SSRF_WHITELIST.',
+      wecom_fetch_failed: 'Не удалось получить файл из WeCom WeDrive; следующая синхронизация повторит попытку.',
+      wecom_token_rejected: 'WeCom отклонил учётные данные приложения; проверьте Corp ID / Secret и наличие приложения в списке приложений с доступом к WeDrive API.',
+      wecom_wedoc_unsupported: 'Слайды и WeDoc без привязки docid пропущены. Чтобы синхронизировать документы, таблицы и формы, добавьте привязку docid в настройках источника.',
+      wecom_wedoc_permission: 'Приложение не может читать этот WeDoc: WeCom разрешает читать только созданные приложением документы с сохранённым docid. Проверьте docid и права приложения.'
     }
   },
   mcp: {

@@ -389,3 +389,26 @@ test('datasource ingest sync error codes are localized across all locales and su
     }
   }
 })
+
+test('WeCom configuration, picker and sync errors are localized and survive pruning', () => {
+  const keys = [
+    'connector.wecom', 'connectorDesc.wecom',
+    'wecom.corpId', 'wecom.corpIdHint', 'wecom.corpSecret', 'wecom.corpSecretHint',
+    'wecom.apiBaseUrl', 'wecom.apiBaseUrlHint', 'wecom.spaceLabel', 'wecom.spacePlaceholder',
+    'wecom.spaceHint', 'wecom.spaceRequired', 'wecom.spaceLoad', 'wecom.spaceLoadHint',
+    'wecom.placeholderTitle', 'wecom.placeholderDesc', 'wecom.selectionRequired',
+    'wecom.docIdsLabel', 'wecom.docIdsPlaceholder', 'wecom.docIdsHint',
+    'resourceType.wecomSpace', 'resourceType.wecomWeDoc', 'noResourcesDesc_wecom',
+    ...[1, 2, 3].map(step => `guideStep${step}_wecom`),
+    ...['permission_denied', 'not_found', 'file_too_large', 'empty_file', 'source_changed',
+      'invalid_response', 'ssrf_blocked', 'fetch_failed', 'token_rejected',
+      'wedoc_unsupported', 'wedoc_permission'].map(code => `syncError.wecom_${code}`),
+  ].map(key => `datasource.${key}`)
+  keys.push('knowledgeBase.channelWecom', 'knowledgeBase.channelWecomDrive')
+  for (const key of keys) {
+    assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)
+    for (const [locale, bundle] of Object.entries(LOCALE_BUNDLES)) {
+      assert.equal(typeof getLocaleValueAtPath(bundle, key), 'string', `${locale}: missing ${key}`)
+    }
+  }
+})

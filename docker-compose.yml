@@ -41,6 +41,15 @@ services:
       dockerfile: docker/Dockerfile.app
       args:
         - APK_MIRROR_ARG=${APK_MIRROR_ARG:-}
+        - APK_BOOTSTRAP_MIRROR=${APK_BOOTSTRAP_MIRROR:-}
+        # Optional mirrors for the Rust toolchain, crates, pnpm, pip and the uv
+        # installer. Empty keeps the official endpoints; see .env.example A1.
+        - RUSTUP_DIST_SERVER=${RUSTUP_DIST_SERVER:-}
+        - RUSTUP_UPDATE_ROOT=${RUSTUP_UPDATE_ROOT:-}
+        - CARGO_REGISTRY_MIRROR=${CARGO_REGISTRY_MIRROR:-}
+        - NPM_REGISTRY=${NPM_REGISTRY:-}
+        - PIP_INDEX_URL=${PIP_INDEX_URL:-}
+        - UV_INSTALLER_GITHUB_BASE_URL=${UV_INSTALLER_GITHUB_BASE_URL:-}
         - WITH_ANYDOC=${WITH_ANYDOC:-1}
         # Build metadata shown on the system-info page. start_all.sh injects
         # these from git and the VERSION file; with a plain `docker compose

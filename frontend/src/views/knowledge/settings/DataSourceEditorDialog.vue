@@ -281,7 +281,12 @@ const driveFolderToken = ref('')
 // 替代全局 MessagePlugin,与表单字段的就地校验风格一致。
 const driveFolderTokenError = ref('')
 const driveRootLoaded = ref(false)
-const isDriveConnector = (type: string) => type === 'feishu_drive' || type === 'lark_drive'
+// WeCom WeDrive also has no "list spaces" API: like the Drive connectors it
+// needs a user-supplied root, here a spaceid instead of a folder_token. Both
+// share the same root-input flow, differing only in labels and token extraction.
+const isWeComConnector = (type: string) => type === 'wecom'
+const isDriveConnector = (type: string) =>
+  type === 'feishu_drive' || type === 'lark_drive' || type === 'wecom'
 const isGitLabConnector = (type: string) => type === 'gitlab'
 // Feishu/Lark wiki + Drive connectors share the docx parse-mode setting.
 const isFeishuFamilyConnector = (type: string) =>
@@ -294,6 +299,18 @@ const feishuParseMode = computed({
     const settings = { ...form.value.config.settings }
     if (mode) settings.parse_mode = mode
     else delete settings.parse_mode
+    form.value.config.settings = settings
+  },
+})
+// WeCom WeDocs (online documents) only expose a docid returned when the app
+// creates the document; the connector accepts manual "<fileid>:<docid>"
+// bindings in settings.doc_ids so bound WeDocs become selectable in the tree.
+const wecomDocIDs = computed({
+  get: () => String(form.value.config.settings?.doc_ids || ''),
+  set: (value: string) => {
+    const settings = { ...form.value.config.settings }
+    if (value.trim()) settings.doc_ids = value
+    else delete settings.doc_ids
     form.value.config.settings = settings
   },
 })
@@ -328,6 +345,14 @@ function dingtalkWithin(sel: string, ancestorId: string): boolean {
 function isSelectionWithin(type: string, sel: string, ancestorId: string): boolean {
   if (isSeafileConnector(type)) return seafileWithin(sel, ancestorId)
   if (type === 'nextcloud') return ancestorId === '/' || sel === ancestorId || sel.startsWith(ancestorId + '/')
+  // WeCom resource ids are "<spaceid>:<folderid>..."; a selection is within a
+  // node when the node's chain is a prefix of its own.
+  if (type === 'wecom') {
+    const chain = (id: string) => id.split(':').filter(Boolean)
+    const target = chain(sel)
+    const prefix = chain(ancestorId)
+    return prefix.length > 0 && prefix.length <= target.length && prefix.every((part, i) => part === target[i])
+  }
   if (isFeishuFamilyConnector(type)) return !ancestorId.includes(':') && sel.startsWith(`${ancestorId}:`)
   if (type === 'confluence') return !ancestorId.includes(':') && sel.startsWith(`page:${ancestorId}:`)
   if (type === 'dingtalk') return dingtalkWithin(sel, ancestorId)
@@ -347,6 +372,28 @@ function syncGitLabProjectsToSettings() {
 }
 function addGitLabProject() { gitlabProjects.value.push({ project_id: '', ref: '', pathsText: '' }) }
 function removeGitLabProject(index: number) { gitlabProjects.value.splice(index, 1); syncGitLabProjectsToSettings() }
+
+// rootInputLabels localises the shared root input for the connector family:
+// Drive takes a folder_token (or folder URL), WeCom takes a spaceid.
+const rootInputLabels = computed(() => isWeComConnector(form.value.type)
+  ? {
+      label: t('datasource.wecom.spaceLabel'),
+      placeholder: t('datasource.wecom.spacePlaceholder'),
+      required: t('datasource.wecom.spaceRequired'),
+      hint: t('datasource.wecom.spaceHint'),
+      load: t('datasource.wecom.spaceLoad'),
+      placeholderTitle: t('datasource.wecom.placeholderTitle'),
+      placeholderDesc: t('datasource.wecom.placeholderDesc'),
+    }
+  : {
+      label: t('datasource.drive.folderTokenLabel'),
+      placeholder: t('datasource.drive.folderTokenPlaceholder'),
+      required: t('datasource.drive.folderTokenRequired'),
+      hint: t('datasource.drive.shareHint'),
+      load: t('datasource.drive.load'),
+      placeholderTitle: t('datasource.drive.placeholderTitle'),
+      placeholderDesc: t('datasource.drive.placeholderDesc'),
+    })
 
 // extractDriveFolderToken accepts either a bare folder_token or a Drive folder
 // URL (https://xxx.feishu.cn/drive/folder/<token> or the Lark equivalent
@@ -379,7 +426,7 @@ function extractDriveFolderToken(input: string): string {
 async function loadDriveRoot() {
   const token = extractDriveFolderToken(driveFolderToken.value)
   if (!token) {
-    driveFolderTokenError.value = t('datasource.drive.folderTokenRequired')
+    driveFolderTokenError.value = rootInputLabels.value.required
     return
   }
   driveFolderTokenError.value = ''
@@ -390,6 +437,10 @@ async function loadDriveRoot() {
   }
   const savedRids = props.dataSource?.config?.resource_ids || []
   const savedRoot = savedRids.length > 0 ? String(savedRids[0] || '').split(':')[0] : ''
+  const savedDocIDs = isEdit.value
+    ? String(props.dataSource?.config?.settings?.doc_ids || '')
+    : ''
+  const docIDsChangedInEdit = isEdit.value && savedDocIDs !== wecomDocIDs.value
   const rootUnchangedInEdit = isEdit.value && savedRoot === token
   if (!rootUnchangedInEdit) {
     form.value.config.resource_ids =
@@ -405,7 +456,7 @@ async function loadDriveRoot() {
     // behind. Drive only flushes in edit mode when the user changed folder_token
     // (otherwise the saved row already carries the root prefix and opening
     // Step 2 + cancelling must not clobber saved sub-resource selections).
-    const dsId = await ensureTempDataSource(!rootUnchangedInEdit)
+    const dsId = await ensureTempDataSource(!rootUnchangedInEdit || docIDsChangedInEdit)
     if (!dsId) return
 
     const res = await listResources(dsId)
@@ -946,6 +997,20 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
     fields: [
       { key: 'bot_id', labelKey: 'datasource.wecomDrive.botId', placeholder: '' },
       { key: 'bot_secret', labelKey: 'datasource.wecomDrive.botSecret', placeholder: '', secret: true },
+    ],
+  },
+  {
+    // WeCom (企业微信) 微盘. WeDrive has no "list spaces" API, so the picker
+    // takes a user-supplied spaceid, exactly like the Feishu Drive connector
+    // takes a folder_token.
+    type: 'wecom', available: true,
+    docUrl: 'https://developer.work.weixin.qq.com/document/path/97880',
+    permissionDocUrl: 'https://developer.work.weixin.qq.com/document/path/93656',
+    permissionPageUrl: 'https://work.weixin.qq.com/', requiredPermissions: ['微盘'],
+    fields: [
+      { key: 'corp_id', labelKey: 'datasource.wecom.corpId', placeholder: 'wwxxxxxxxxxxxxxxxx', hintKey: 'datasource.wecom.corpIdHint' },
+      { key: 'corp_secret', labelKey: 'datasource.wecom.corpSecret', placeholder: '', secret: true, hintKey: 'datasource.wecom.corpSecretHint' },
+      { key: 'api_base_url', labelKey: 'datasource.wecom.apiBaseUrl', placeholder: 'https://qyapi.weixin.qq.com', optional: true, hintKey: 'datasource.wecom.apiBaseUrlHint' },
     ],
   },
   {
@@ -1587,7 +1652,7 @@ async function nextStep() {
     // folder_token 是 Drive 连接器的必填项：为空就地标错并留在本步,
     // 不允许带着空 token 进入同步策略。
     if (!driveFolderToken.value.trim()) {
-      driveFolderTokenError.value = t('datasource.drive.folderTokenRequired')
+      driveFolderTokenError.value = rootInputLabels.value.required
       return
     }
     driveFolderTokenError.value = ''
@@ -1610,6 +1675,12 @@ async function nextStep() {
   }
   if (step.value === 2 && form.value.type === 'wecom_drive' && selectedResourceIds.value.length === 0) {
     MessagePlugin.warning(t('datasource.wecomDrive.selectionRequired'))
+    return
+  }
+  // Selecting the root space yields resource_ids == [spaceid], which is a
+  // valid selection (sync the whole space); an empty selection is not.
+  if (step.value === 2 && isWeComConnector(form.value.type) && selectedResourceIds.value.length === 0) {
+    MessagePlugin.warning(t('datasource.wecom.selectionRequired'))
     return
   }
   step.value++
@@ -1832,9 +1903,9 @@ const selectedResourceCount = computed(() => {
 const hasExpandableNodes = computed(() => resources.value.some(r => r.has_children))
 
 function resourceIconName(r: Resource): string {
-  // Seafile libraries expand like folders but are the top-level unit a data
-  // source binds to, so they keep the root icon.
-  if (r.type === 'library') return 'root-list'
+  // Seafile libraries and the WeCom space expand like folders but are the
+  // top-level unit a data source binds to, so they keep the root icon.
+  if (r.type === 'library' || r.type === 'wecom_space') return 'root-list'
   if (r.has_children) return 'folder'
   switch (r.type) {
     case 'wiki_space':
@@ -1843,6 +1914,8 @@ function resourceIconName(r: Resource): string {
       return 'book'
     case 'doc_category':
       return 'folder-open'
+    case 'wedoc':
+      return 'file'
     default:
       return 'file'
   }
@@ -1866,6 +1939,8 @@ const resourceTypeLabelMap: Record<string, string> = {
   doc_category: 'datasource.resourceType.docCategory',
   book: 'datasource.resourceType.book',
   library: 'datasource.resourceType.library',
+  wecom_space: 'datasource.resourceType.wecomSpace',
+  wedoc: 'datasource.resourceType.wecomWeDoc',
 }
 
 function resourceTypeLabel(type: string): string {
@@ -2264,6 +2339,20 @@ const drawerConfirmText = computed(() => {
       </section>
     </template>
 
+    <section v-if="step === 1 && isWeComConnector(form.type)" class="setting-drawer__section">
+      <div class="form-item">
+        <label class="form-label">{{ t('datasource.wecom.docIdsLabel') }}</label>
+        <t-textarea
+          v-model="wecomDocIDs"
+          :placeholder="t('datasource.wecom.docIdsPlaceholder')"
+          :autosize="{ minRows: 2, maxRows: 6 }"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <p class="form-desc">{{ t('datasource.wecom.docIdsHint') }}</p>
+      </div>
+    </section>
+
     <section v-if="step === 1 && form.type === 'nextcloud'" class="setting-drawer__section">
       <div class="form-item">
         <label class="form-label">{{ t('datasource.nextcloud.includeExtensions') }}</label>
@@ -2390,23 +2479,26 @@ const drawerConfirmText = computed(() => {
            Other connectors skip this and go straight to the tree. -->
       <div v-if="isDriveConnector(form.type)" class="drive-folder-input">
         <label class="drive-folder-input__label required">
-          {{ t('datasource.drive.folderTokenLabel') }}
-          <t-tooltip :content="t('datasource.drive.rootNotSupportedHint')" placement="top">
+          {{ rootInputLabels.label }}
+          <t-tooltip
+            :content="isWeComConnector(form.type) ? t('datasource.wecom.spaceLoadHint') : t('datasource.drive.rootNotSupportedHint')"
+            placement="top"
+          >
             <t-icon name="help-circle" class="drive-folder-input__help" />
           </t-tooltip>
         </label>
         <div class="drive-folder-input__row">
           <t-input
             v-model="driveFolderToken"
-            :placeholder="t('datasource.drive.folderTokenPlaceholder')"
+            :placeholder="rootInputLabels.placeholder"
             :status="driveFolderTokenError ? 'error' : 'default'"
-            :tips="driveFolderTokenError ? driveFolderTokenError : t('datasource.drive.shareHint')"
+            :tips="driveFolderTokenError ? driveFolderTokenError : rootInputLabels.hint"
             clearable
             @enter="loadDriveRoot"
             @input="driveFolderTokenError = ''"
           />
           <t-button theme="primary" :loading="loadingResources" @click="loadDriveRoot">
-            {{ t('datasource.drive.load') }}
+            {{ rootInputLabels.load }}
           </t-button>
         </div>
       </div>
@@ -2418,8 +2510,8 @@ const drawerConfirmText = computed(() => {
         v-if="isDriveConnector(form.type) && !driveRootLoaded && !loadingResources"
         class="ds-resource-empty ds-drive-placeholder"
       >
-        <p class="ds-empty-title">{{ t('datasource.drive.placeholderTitle') }}</p>
-        <p class="ds-empty-desc">{{ t('datasource.drive.placeholderDesc') }}</p>
+        <p class="ds-empty-title">{{ rootInputLabels.placeholderTitle }}</p>
+        <p class="ds-empty-desc">{{ rootInputLabels.placeholderDesc }}</p>
       </div>
 
       <div v-else-if="loadingResources" class="ds-loading-center"><t-loading /></div>

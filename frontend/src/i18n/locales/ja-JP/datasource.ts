@@ -454,7 +454,27 @@ export default {
       apiToken: 'APIトークン',
       apiTokenHint: 'Seafileの「設定 → Web APIトークン」で生成します。アカウントに選択したライブラリの読み取り権限があれば十分で、トークンはファイルのダウンロード要求には送信されません。',
       singleLibraryOnly: '1つのデータソースは1つのライブラリのみ同期できます。別のライブラリを選ぶ前に現在の選択を解除してください。',
-      selectionRequired: 'ライブラリ、フォルダまたはファイルを1つ以上選択してください'
+      selectionRequired: 'ライブラリ、フォルダまたはファイルを1つ以上選択してください'    
+    },
+    wecom: {
+      corpId: '企業ID（CorpID）',
+      corpIdHint: 'WeCom管理画面 →「マイ企業」→「企業情報」の下部で確認できます。',
+      corpSecret: 'アプリSecret',
+      corpSecretHint: '「アプリ管理」→「自社開発アプリ」→ Secret で取得します。アプリを「コラボレーション → ウィードライブ → API → APIを呼び出せるアプリ」に追加してください。',
+      apiBaseUrl: 'APIエンドポイント（任意）',
+      apiBaseUrlHint: '空欄なら https://qyapi.weixin.qq.com を使用します。プロキシ経由の場合は独自のオリジンを指定してください。',
+      spacePlaceholder: 'ウィードライブの spaceid を入力',
+      spaceHint: 'ウィードライブのスペースを開き、アドレスバーまたはスペース設定から spaceid をコピーします。アプリにそのスペースのプレビュー権限が必要です。',
+      spaceRequired: 'ウィードライブの spaceid を入力してください',
+      spaceLoad: 'スペースを読み込む',
+      spaceLoadHint: 'ウィードライブにはスペース一覧APIがないため、同期するスペースを先に指定してください。',
+      placeholderTitle: '先にウィードライブのスペースを読み込んでください',
+      placeholderDesc: '上に spaceid を入力して「スペースを読み込む」をクリックし、同期するフォルダやファイルを選択します。',
+      spaceLabel: 'ウィードライブスペース',
+      selectionRequired: 'フォルダまたはファイルを1つ以上選択してください',
+      docIdsLabel: 'WeDoc docid 紐付け（任意）',
+      docIdsPlaceholder: '1 行に 1 組の fileid:docid、例:\ns.wwxxx_w3.xxx:docid-xxx',
+      docIdsHint: 'WeCom はアプリが作成した文書の docid しか返しません。ウィードライブの一覧には fileid と共有 URL のみが含まれます。紐付けた文書・シート・フォームはリソースツリーに表示され同期できます。アプリは自分が作成した文書のみ読み取れます。'
     },
     resourceHint: '同期するスペースまたはフォルダを選択してください',
     untitled: '無題',
@@ -477,6 +497,10 @@ export default {
     guideStep1_seafile: 'Seafileにサインインし、アカウントが暗号化されていないライブラリを1つ以上読めることを確認します',
     guideStep2_seafile: '「設定 → Web APIトークン」でトークンを生成または再生成します',
     guideStep3_seafile: 'ここに戻って新しいトークンを入力し、「再試行」をクリックします',
+    noResourcesDesc_wecom: 'スペースが空か、アプリにファイル一覧の権限がありません',
+    guideStep1_wecom: 'WeCom管理画面で自社開発アプリを作成し、Corp ID と Secret を取得します',
+    guideStep2_wecom: 'アプリを「コラボレーション → ウィードライブ → API → APIを呼び出せるアプリ」に追加します',
+    guideStep3_wecom: 'アプリに対象スペースのプレビュー権限があることを確認し、ここで再読み込みしてください',
     permissionDocLink: 'FeishuのWiki権限ドキュメントを見る',
     syncScheduleLabel: '同期スケジュール',
     conflictLabel: '競合時の処理',
@@ -540,7 +564,8 @@ export default {
       ima: 'Tencent IMA',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      wecom: 'WeCom ウィードライブ'
     },
     connectorDesc: {
       wecom_drive: 'ドライブスペース、フォルダー、ファイル、オンライン文書、スプレッドシートを同期',
@@ -556,7 +581,8 @@ export default {
       ima: 'Tencent IMAのナレッジベースからドキュメント、ノート、ファイルを同期します（AIセッションと動画の解析は非対応）',
       gitlab: 'GitLabプロジェクトからファイルを同期します',
       nextcloud: 'WebDAV 経由で Nextcloud のフォルダーとファイルを同期',
-      seafile: 'Seafileライブラリのフォルダとファイルを同期します'
+      seafile: 'Seafileライブラリのフォルダとファイルを同期します',
+      wecom: 'WeCom（企業微信）ウィードライブの指定スペースからファイルを同期します'
     },
     drive: {
       folderTokenLabel: 'Driveフォルダトークン',
@@ -687,7 +713,9 @@ export default {
       wikiSpace: 'Wikiスペース',
       docCategory: 'ドキュメントタグ',
       book: 'Yuqueナレッジベース',
-      library: 'Seafileライブラリ'
+      library: 'Seafileライブラリ',
+      wecomSpace: 'ウィードライブスペース',
+      wecomWeDoc: 'WeCom WeDoc'
     },
     resourceUnavailable: '削除済みまたは利用不可',
     neverSynced: '未同期',
@@ -724,7 +752,18 @@ export default {
       seafile_source_changed: '取得中にSeafileファイルが変更されました。次回の同期で再試行します。',
       seafile_invalid_response: 'Seafileから解析できない応答が返されました。サーバのバージョンとリバースプロキシを確認してください。',
       seafile_ssrf_blocked: 'SeafileのダウンロードURLがSSRFポリシーでブロックされました。fileserverのホストをSSRF_WHITELISTに追加してください。',
-      seafile_fetch_failed: 'Seafileからファイルを取得できませんでした。次回の同期で再試行します。'
+      seafile_fetch_failed: 'Seafileからファイルを取得できませんでした。次回の同期で再試行します。',
+      wecom_permission_denied: 'このWeComウィードライブのファイルへのアクセス権がありません。アプリのスペース権限を確認してください。',
+      wecom_not_found: 'WeComウィードライブのファイルが存在しないか移動されました。次回の同期で再試行します。',
+      wecom_file_too_large: 'WeComウィードライブのファイルがサイズ上限を超えています。MAX_FILE_SIZE_MB を上げるかファイルを縮小してください。',
+      wecom_empty_file: 'WeComウィードライブのファイルが空のためスキップしました。',
+      wecom_source_changed: '取得中にWeComウィードライブのファイルが変更されました。次回の同期で再試行します。',
+      wecom_invalid_response: 'WeComから解析できない応答が返されました。後で再試行するかAPIエンドポイントを確認してください。',
+      wecom_ssrf_blocked: 'WeComのダウンロードURLがSSRFポリシーによりブロックされました。SSRF_WHITELIST にダウンロード先ホストを追加してください。',
+      wecom_fetch_failed: 'WeComウィードライブからのファイル取得に失敗しました。次回の同期で再試行します。',
+      wecom_token_rejected: 'WeComがアプリの認証情報を拒否しました。Corp ID / Secret と、アプリがウィードライブのAPI呼び出し可能アプリに登録されているかを確認してください。',
+      wecom_wedoc_unsupported: 'スライドおよび docid 未紐付けの WeDoc はスキップしました。文書・シート・フォームを同期するにはデータソース設定で docid 紐付けを追加してください。',
+      wecom_wedoc_permission: 'アプリはこの WeDoc を読み取れません。WeCom はアプリが作成して docid を保存した文書のみ読み取りを許可します。docid とアプリ権限を確認してください。'
     }
   },
   integrations: {

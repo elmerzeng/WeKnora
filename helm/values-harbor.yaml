@@ -1,0 +1,263 @@
+# WeKnora Helm values for a Harbor-mirrored install.
+#
+# The Harbor project (and its images) is public, so no imagePullSecret is
+# needed; every component pulls from reg.hrlyit.com anonymously.
+#
+# Usage:
+#   kubectl create namespace weknora
+#   helm install weknora ./helm -n weknora -f ./helm/values-harbor.yaml \
+#     --set neo4j.password=... --set secrets.dbPassword=...
+#
+# Do NOT commit real secret values to this file. Put them in a separate
+# untracked values file (e.g. values-secrets.yaml) or pass with --set.
+
+global:
+  # No imagePullSecrets: reg.hrlyit.com serves these images publicly. Add one
+  # back (name: <secret>) if the Harbor project is ever made private.
+  # "" uses the cluster default StorageClass. Set to a concrete class if needed.
+  storageClass: ""
+
+app:
+  replicaCount: 1
+  image:
+    repository: reg.hrlyit.com/weknora/weknora-app
+    tag: v0.9.1
+    pullPolicy: IfNotPresent
+  # dataFiles is ReadWriteMany below, so the chart would default to
+  # RollingUpdate. Forced to Recreate here on purpose: a restarting app runs
+  # the DB migration on boot, and two pods overlapping during a roll risks
+  # concurrent migration. Drop this to use RollingUpdate.
+  strategy:
+    type: Recreate
+  env:
+    GIN_MODE: release
+    # Milvus is the default retrieval engine for unbound knowledge bases. It
+    # serves both dense vector search (HNSW) and BM25 keyword search via its
+    # built-in BM25 function; the standalone Milvus Service in this namespace
+    # is named "milvus" (port 19530). app.env.RETRIEVE_DRIVER overrides the
+    # chart's auto "qdrant" default while qdrant.enabled is true.
+    RETRIEVE_DRIVER: milvus
+    # Independent of RETRIEVE_DRIVER: with local storage the app still writes
+    # the data-files PVC.
+    STORAGE_TYPE: local
+    LOCAL_STORAGE_BASE_DIR: /data/files
+    # Lifetime of local-storage presigned file URLs (1 month).
+    PRESIGN_URL_TTL: "720h"
+    AUTO_RECOVER_DIRTY: "true"
+    STREAM_MANAGER_TYPE: redis
+    CONCURRENCY_POOL_SIZE: "5"
+    TZ: Asia/Shanghai
+    WEKNORA_SANDBOX_DOCKER_ENABLED: "false"
+  # Point the app at your LLM. Adjust to wherever Ollama runs.
+  # extraEnv:
+  #   - name: OLLAMA_BASE_URL
+  #     value: "http://ollama.ollama.svc.cluster.local:11434"
+  # Milvus client settings for RETRIEVE_DRIVER=milvus. The chart has no
+  # milvus.enabled switch, so these are passed through extraEnv. The address
+  # must be explicit: the app falls back to localhost:19530, which is wrong
+  # inside the pod.
+  extraEnv:
+    - name: MILVUS_ADDRESS
+      value: milvus:19530
+    - name: MILVUS_COLLECTION
+      value: weknora_embeddings
+    - name: MILVUS_METRIC_TYPE
+      value: IP
+    # Outbound SSRF whitelist (in-cluster addresses resolve under 10.0.0.0/8,
+    # and tenant-configured endpoints under *.hrlyit.com / *.llschain.com).
+    - name: SSRF_WHITELIST_EXTRA
+      value: "*.llschain.com,*.hrlyit.com,10.0.0.0/8"
+
+  # The app panics instead of retrying when postgres is not yet accepting
+  # connections, and postgres needs ~20s after a pod restart. The chart's 30s
+  # initialDelay killed the container before it could settle, costing 3-5
+  # restarts on every cold start. Give it a full startup window instead.
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 120
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+
+  # Sizing: the app orchestrates LLM calls and runs the ingestion pipeline.
+  # Requests keep it schedulable on a 16Gi node; the limit allows burst.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+
+frontend:
+  replicaCount: 1
+  image:
+    repository: reg.hrlyit.com/weknora/weknora-ui
+    tag: v0.9.1
+    pullPolicy: IfNotPresent
+  # Static nginx serving assets and proxying /api. Small by nature.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+docreader:
+  replicaCount: 1
+  image:
+    repository: reg.hrlyit.com/weknora/weknora-docreader
+    tag: v0.9.1
+    pullPolicy: IfNotPresent
+  # LibreOffice + Playwright + OCR. Its own DOCREADER_PREPROCESS_MEMORY_MB
+  # default is 2048, so the limit must be above that or preprocessing gets
+  # OOM-killed. Limit deliberately exceeds request for parse bursts.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+
+postgresql:
+  image:
+    repository: reg.hrlyit.com/weknora/paradedb
+    tag: v0.25.11-pg17
+  # Holds business data plus, with RETRIEVE_DRIVER=postgres, the pgvector and
+  # BM25 indexes. HNSW index builds are memory-bound. Note: the image keeps
+  # Postgres' own shared_buffers default since the chart exposes no postgres
+  # args, so raising this limit mainly gives the OS page cache room.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  persistence:
+    enabled: true
+    size: 10Gi
+
+redis:
+  image:
+    repository: reg.hrlyit.com/weknora/redis
+    tag: 7-alpine
+  # Stream/task queue only; small footprint unless the queue backlog grows.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  persistence:
+    enabled: true
+    size: 1Gi
+
+dataFiles:
+  persistence:
+    enabled: true
+    size: 10Gi
+    # Requires an RWX-capable StorageClass (NFS, CephFS, Longhorn RWX, ...).
+    # On an RWO class the PVC stays Pending.
+    accessModes:
+      - ReadWriteMany
+
+# ---------------------------------------------------------------------------
+# Optional components.
+#
+# MinIO is disabled: object storage runs as STORAGE_TYPE=local on the
+# dataFiles PVC above, which the cluster StorageClass provisions.
+#
+# Qdrant / Neo4j are enabled. RETRIEVE_DRIVER is pinned to "postgres,qdrant"
+# above, which overrides the chart's automatic "qdrant" while qdrant is on.
+# Enabling minio would instead flip STORAGE_TYPE to minio unless pinned.
+# ---------------------------------------------------------------------------
+
+minio:
+  enabled: false
+  # Not deployed. To enable: set enabled=true, point the image at your Harbor
+  # copy, and provide rootPassword. STORAGE_TYPE then becomes minio and the
+  # dataFiles PVC is no longer used for uploads.
+  image:
+    repository: reg.hrlyit.com/weknora/minio
+    tag: RELEASE.2026-08-04T00-00-00Z
+  rootUser: minioadmin
+  rootPassword: ""
+  bucket: weknora
+  persistence:
+    enabled: true
+    size: 20Gi
+
+neo4j:
+  enabled: true
+  image:
+    repository: reg.hrlyit.com/weknora/neo4j
+    tag: "2025.10.1"
+  username: neo4j
+  # password is NOT set here: on install pass --set neo4j.password=... , and
+  # `helm upgrade --reuse-values -f` then keeps the stored value. An empty
+  # override here would fail the chart's required check.
+  # JVM heap plus page cache; the graph write path runs APOC in this process.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  persistence:
+    enabled: true
+    size: 10Gi
+
+qdrant:
+  enabled: true
+  image:
+    repository: reg.hrlyit.com/weknora/qdrant
+    tag: v1.16.2
+  # Owns the HNSW collections; it keeps vectors and graphs in memory-mapped
+  # storage, so give it room to avoid constant disk reads.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  persistence:
+    enabled: true
+    size: 10Gi
+
+# Routing is owned by a Cilium Gateway API HTTPRoute, not an Ingress: this
+# cluster has no ingress controller, and the Gateway accepts routes from all
+# namespaces. Keep the chart's Ingress off.
+ingress:
+  enabled: false
+  className: nginx
+  host: weknora2.hrlyit.com
+  tls:
+    enabled: false
+    secretName: ""
+
+# Secrets are deliberately NOT listed here.
+#
+# On a fresh install they are required, so pass them with --set (or a separate
+# untracked values file):
+#   --set secrets.dbPassword=... --set secrets.redisPassword=... \
+#   --set secrets.jwtSecret=... --set secrets.systemAesKey=...
+#
+# Keeping them out of this file matters for `helm upgrade --reuse-values -f`:
+# an empty `secrets:` block here would override the stored values and trip the
+# chart's required checks (and could re-roll SYSTEM_AES_KEY). dbUser/dbName
+# default to postgres/weknora in the chart, so they need no override.

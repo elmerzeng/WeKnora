@@ -388,6 +388,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "api_key",
 		Capabilities: []string{"incremental", "hierarchical"},
 	},
+	types.ConnectorTypeWeCom: {
+		Type:         types.ConnectorTypeWeCom,
+		Name:         "WeCom WeDrive",
+		Description:  "Sync files from a WeCom (企业微信) WeDrive space",
+		Priority:     15,
+		AuthType:     "app",
+		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
+	},
 }
 
 // ListAvailableConnectors returns all available connector metadata

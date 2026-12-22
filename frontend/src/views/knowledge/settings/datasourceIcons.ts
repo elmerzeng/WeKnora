@@ -27,6 +27,7 @@ export const datasourceIconMap: Record<string, string> = {
   ima: imaIcon,
   seafile: seafileIcon,
   nextcloud: nextcloudIcon,
+  wecom: wecomIcon,
 }
 
 export function getDatasourceIconUrl(type: string): string | undefined {

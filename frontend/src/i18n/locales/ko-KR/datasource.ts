@@ -709,7 +709,27 @@ export default {
       apiToken: 'API 토큰',
       apiTokenHint: 'Seafile의 \'설정 → Web API 토큰\'에서 생성하세요. 계정에 선택한 라이브러리의 읽기 권한만 있으면 되며 토큰은 파일 다운로드 요청에 전송되지 않습니다.',
       singleLibraryOnly: '데이터 소스 하나는 라이브러리 하나만 동기화합니다. 다른 라이브러리를 선택하기 전에 현재 선택을 해제하세요.',
-      selectionRequired: '라이브러리, 폴더 또는 파일을 하나 이상 선택하세요'
+      selectionRequired: '라이브러리, 폴더 또는 파일을 하나 이상 선택하세요'    
+    },
+    wecom: {
+      corpId: '기업 ID(CorpID)',
+      corpIdHint: 'WeCom 관리 콘솔 → 내 기업 → 기업 정보 하단에서 복사하세요.',
+      corpSecret: '앱 Secret',
+      corpSecretHint: '앱 관리 → 자체 개발 앱 → Secret 에서 확인합니다. 앱을 협업 → 위드라이브 → API → API 호출 가능 앱에 추가해야 합니다.',
+      apiBaseUrl: 'API 엔드포인트(선택)',
+      apiBaseUrlHint: '비워 두면 https://qyapi.weixin.qq.com 을 사용합니다. 프록시를 쓰는 경우 사용자 지정 오리진을 입력하세요.',
+      spacePlaceholder: '위드라이브 spaceid 입력',
+      spaceHint: '위드라이브 공간을 열고 주소 표시줄이나 공간 설정에서 spaceid를 복사하세요. 앱에 해당 공간의 미리보기 권한이 필요합니다.',
+      spaceRequired: '위드라이브 spaceid를 입력하세요',
+      spaceLoad: '공간 불러오기',
+      spaceLoadHint: '위드라이브에는 공간 목록 API가 없으므로 동기화할 공간을 먼저 지정하세요.',
+      placeholderTitle: '먼저 위드라이브 공간을 불러오세요',
+      placeholderDesc: '위에 spaceid를 입력하고 "공간 불러오기"를 클릭한 뒤 동기화할 폴더나 파일을 선택하세요.',
+      spaceLabel: '위드라이브 공간',
+      selectionRequired: '폴더 또는 파일을 하나 이상 선택하세요',
+      docIdsLabel: 'WeDoc docid 연결(선택)',
+      docIdsPlaceholder: '한 줄에 fileid:docid 하나씩, 예:\ns.wwxxx_w3.xxx:docid-xxx',
+      docIdsHint: 'WeCom은 앱이 만든 문서의 docid만 반환하며 위드라이브 목록에는 fileid와 공유 URL만 있습니다. 연결한 문서·시트·수집 양식은 리소스 트리에 표시되어 동기화됩니다. 앱은 자기가 만든 문서만 읽을 수 있습니다.'
     },
     resourceHint: '동기화할 공간/폴더를 선택하세요',
     untitled: '제목 없음',
@@ -732,6 +752,10 @@ export default {
     guideStep1_seafile: 'Seafile에 로그인하여 계정이 암호화되지 않은 라이브러리를 하나 이상 읽을 수 있는지 확인하세요',
     guideStep2_seafile: '\'설정 → Web API 토큰\'에서 토큰을 생성하거나 다시 생성하세요',
     guideStep3_seafile: '여기로 돌아와 새 토큰을 입력하고 다시 시도를 클릭하세요',
+    noResourcesDesc_wecom: '공간이 비어 있거나 앱에 파일 목록 권한이 없습니다',
+    guideStep1_wecom: 'WeCom 관리 콘솔에서 자체 개발 앱을 만들고 Corp ID와 Secret을 받으세요',
+    guideStep2_wecom: '앱을 협업 → 위드라이브 → API → API 호출 가능 앱에 추가하세요',
+    guideStep3_wecom: '앱에 대상 공간의 미리보기 권한이 있는지 확인한 뒤 여기서 다시 불러오세요',
     permissionDocLink: '페이슈 위키 권한 설정 문서 보기',
     syncScheduleLabel: '동기화 주기',
     conflictLabel: '충돌 전략',
@@ -828,7 +852,9 @@ export default {
       wikiSpace: '위키 공간',
       docCategory: '문서 태그',
       book: 'Yuque 지식베이스',
-      library: 'Seafile 라이브러리'
+      library: 'Seafile 라이브러리',
+      wecomSpace: '위드라이브 공간',
+      wecomWeDoc: 'WeCom WeDoc'
     },
     resourceUnavailable: '삭제됨 또는 사용 불가',
     scheduleHuman: {
@@ -882,7 +908,8 @@ export default {
       rss: 'RSS / Atom 피드에서 글 동기화',
       gitlab: 'GitLab 프로젝트의 파일 동기화',
       nextcloud: 'WebDAV로 Nextcloud 폴더와 파일 동기화',
-      seafile: 'Seafile 라이브러리의 폴더와 파일 동기화'
+      seafile: 'Seafile 라이브러리의 폴더와 파일 동기화',
+      wecom: 'WeCom(기업 위챗) 위드라이브 지정 공간의 파일을 동기화합니다'
     },
     connector: {
       wecom_drive: 'WeCom 드라이브',
@@ -898,7 +925,8 @@ export default {
       rss: 'RSS / Atom 피드',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      wecom: 'WeCom 위드라이브'
     },
     logDetail: {
       startTime: '시작 시간',
@@ -988,7 +1016,18 @@ export default {
       seafile_source_changed: '가져오는 동안 Seafile 파일이 변경되었습니다. 다음 동기화에서 다시 시도합니다.',
       seafile_invalid_response: 'Seafile이 해석할 수 없는 응답을 반환했습니다. 서버 버전과 리버스 프록시 설정을 확인하세요.',
       seafile_ssrf_blocked: 'Seafile 다운로드 URL이 SSRF 정책에 의해 차단되었습니다. fileserver 호스트를 SSRF_WHITELIST에 추가하세요.',
-      seafile_fetch_failed: 'Seafile에서 파일을 가져오지 못했습니다. 다음 동기화에서 다시 시도합니다.'
+      seafile_fetch_failed: 'Seafile에서 파일을 가져오지 못했습니다. 다음 동기화에서 다시 시도합니다.',
+      wecom_permission_denied: '이 WeCom 위드라이브 파일에 접근할 권한이 없습니다. 앱의 공간 권한을 확인하세요.',
+      wecom_not_found: 'WeCom 위드라이브 파일이 없거나 이동되었습니다. 다음 동기화에서 다시 시도합니다.',
+      wecom_file_too_large: 'WeCom 위드라이브 파일이 크기 제한을 초과했습니다. MAX_FILE_SIZE_MB를 늘리거나 파일을 줄이세요.',
+      wecom_empty_file: 'WeCom 위드라이브 파일이 비어 있어 건너뛰었습니다.',
+      wecom_source_changed: '가져오는 중 WeCom 위드라이브 파일이 변경되었습니다. 다음 동기화에서 다시 시도합니다.',
+      wecom_invalid_response: 'WeCom이 해석할 수 없는 응답을 반환했습니다. 나중에 다시 시도하거나 API 엔드포인트를 확인하세요.',
+      wecom_ssrf_blocked: 'WeCom 다운로드 URL이 SSRF 정책에 의해 차단되었습니다. SSRF_WHITELIST에 다운로드 호스트를 추가하세요.',
+      wecom_fetch_failed: 'WeCom 위드라이브에서 파일을 가져오지 못했습니다. 다음 동기화에서 다시 시도합니다.',
+      wecom_token_rejected: 'WeCom이 앱 자격 증명을 거부했습니다. Corp ID / Secret과 앱이 위드라이브 API 호출 가능 앱 목록에 있는지 확인하세요.',
+      wecom_wedoc_unsupported: '슬라이드 및 docid가 연결되지 않은 WeDoc은 건너뛰었습니다. 문서·시트·수집 양식을 동기화하려면 데이터 소스 설정에 docid 연결을 추가하세요.',
+      wecom_wedoc_permission: '앱이 이 WeDoc을 읽을 수 없습니다. WeCom은 앱이 만들어 docid를 저장한 문서만 읽도록 허용합니다. docid와 앱 권한을 확인하세요.'
     }
   },
   mcp: {

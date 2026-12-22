@@ -456,6 +456,26 @@ export default {
       singleLibraryOnly: 'A data source syncs one library; clear the current library before selecting another.',
       selectionRequired: 'Select at least one library, folder or file'
     },
+    wecom: {
+      corpId: 'Corp ID',
+      corpIdHint: 'Copy it from WeCom Admin → My Enterprise → Enterprise Info.',
+      corpSecret: 'App Secret',
+      corpSecretHint: 'Found under App Management → Self-built App → Secret. Add the app to Collaboration → WeDrive → API → apps allowed to call the API.',
+      apiBaseUrl: 'API endpoint (optional)',
+      apiBaseUrlHint: 'Leave empty for https://qyapi.weixin.qq.com; set a custom origin when going through a proxy.',
+      spacePlaceholder: 'Enter the WeDrive spaceid',
+      spaceHint: 'Open the WeDrive space and copy its spaceid from the address bar or space settings. The app needs preview access to it.',
+      spaceRequired: 'Enter the WeDrive spaceid',
+      spaceLoad: 'Load space',
+      spaceLoadHint: 'WeDrive has no API to list spaces, so name the space to sync first.',
+      placeholderTitle: 'Load a WeDrive space first',
+      placeholderDesc: 'Enter a spaceid above and click "Load space", then select the folders or files to sync.',
+      spaceLabel: 'WeDrive space',
+      selectionRequired: 'Select at least one folder or file',
+      docIdsLabel: 'WeDoc docid bindings (optional)',
+      docIdsPlaceholder: 'One fileid:docid pair per line, e.g.\ns.wwxxx_w3.xxx:docid-xxx',
+      docIdsHint: 'WeCom only returns a docid when the app creates a document; the WeDrive listing exposes only fileid and a share URL. Bound documents, spreadsheets and forms appear in the resource tree and can be synced. Apps can read only documents they created.'
+    },
     resourceHint: 'Select the spaces or folders to sync',
     untitled: 'Untitled',
     resourceLoadFailed: 'Failed to load resources',
@@ -477,6 +497,10 @@ export default {
     guideStep1_seafile: 'Sign in to Seafile and confirm the account can read at least one unencrypted library',
     guideStep2_seafile: 'Generate or regenerate the token under "Settings → Web API token"',
     guideStep3_seafile: 'Come back, enter the new token and click Retry',
+    noResourcesDesc_wecom: 'The space is empty, or the app cannot list its files',
+    guideStep1_wecom: 'Create a self-built app in the WeCom admin console and get its Corp ID and Secret',
+    guideStep2_wecom: 'Add the app to Collaboration → WeDrive → API → apps allowed to call the API',
+    guideStep3_wecom: 'Make sure the app has preview access to the target space, then reload here',
     permissionDocLink: 'View Feishu wiki permission docs',
     syncScheduleLabel: 'Sync schedule',
     conflictLabel: 'Conflict strategy',
@@ -540,7 +564,8 @@ export default {
       ima: 'Tencent IMA',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      wecom: 'WeCom WeDrive'
     },
     connectorDesc: {
       wecom_drive: 'Sync WeCom Drive spaces, folders, files, online documents, and spreadsheets',
@@ -556,7 +581,8 @@ export default {
       ima: 'Sync documents, notes and files from Tencent IMA knowledge bases (AI sessions and video parses are not supported)',
       gitlab: 'Sync files from GitLab projects',
       nextcloud: 'Sync folders and files from Nextcloud over WebDAV',
-      seafile: 'Sync folders and files from Seafile libraries'
+      seafile: 'Sync folders and files from Seafile libraries',
+      wecom: 'Sync files from a WeCom WeDrive space'
     },
     drive: {
       folderTokenLabel: 'Drive folder token',
@@ -687,7 +713,9 @@ export default {
       wikiSpace: 'Wiki Space',
       docCategory: 'Document Tag',
       book: 'Yuque Book',
-      library: 'Seafile Library'
+      library: 'Seafile Library',
+      wecomSpace: 'WeDrive space',
+      wecomWeDoc: 'WeCom WeDoc'
     },
     resourceUnavailable: 'Deleted or unavailable',
     neverSynced: 'Never synced',
@@ -724,7 +752,18 @@ export default {
       seafile_source_changed: 'The Seafile file changed while it was being fetched; the next sync retries it.',
       seafile_invalid_response: 'Seafile returned a response that could not be parsed; check the server version and reverse proxy.',
       seafile_ssrf_blocked: 'The Seafile download URL was blocked by the SSRF policy; add the fileserver host to SSRF_WHITELIST.',
-      seafile_fetch_failed: 'Failed to fetch the file from Seafile; the next sync retries it.'
+      seafile_fetch_failed: 'Failed to fetch the file from Seafile; the next sync retries it.',
+      wecom_permission_denied: 'No permission to access this WeCom WeDrive file; check the app access to the space.',
+      wecom_not_found: 'The WeCom WeDrive file no longer exists or was moved; the next sync will retry.',
+      wecom_file_too_large: 'The WeCom WeDrive file exceeds the size limit; raise MAX_FILE_SIZE_MB or shrink the file.',
+      wecom_empty_file: 'The WeCom WeDrive file is empty and was skipped.',
+      wecom_source_changed: 'The WeCom WeDrive file changed while it was being fetched; the next sync will retry.',
+      wecom_invalid_response: 'WeCom returned an unparsable response; retry later or check the API endpoint.',
+      wecom_ssrf_blocked: 'The WeCom download URL was blocked by the SSRF policy; add the download host to SSRF_WHITELIST.',
+      wecom_fetch_failed: 'Failed to fetch the file from WeCom WeDrive; the next sync will retry.',
+      wecom_token_rejected: 'WeCom rejected the app credentials; check the Corp ID / Secret and that the app is in the WeDrive list of apps allowed to call the API.',
+      wecom_wedoc_unsupported: 'Slides and WeDocs without a docid binding were skipped. Add a docid binding in the data source settings to sync documents, spreadsheets and forms.',
+      wecom_wedoc_permission: 'The app cannot read this WeDoc: WeCom only lets an app read documents it created with a saved docid. Check the docid and the app permissions.'
     }
   },
   integrations: {

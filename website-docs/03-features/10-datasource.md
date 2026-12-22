@@ -37,6 +37,7 @@
 | GitLab | `gitlab` | 仓库指定分支/标签下的目录 |
 | Seafile | `seafile` | 资料库中的目录与文件 |
 | Nextcloud | `nextcloud` | WebDAV 目录与文件，见 [Nextcloud data source](26-nextcloud.md) |
+| 企业微信微盘 | `wecom` | 指定微盘空间中的文件夹与文件，见 [企业微信微盘数据源](29-wecom-wedrive.md) |
 | RSS / Atom | `rss` | 订阅源文章 |
 
 各连接器支持的格式、认证与删除检测见参考部分。
@@ -163,6 +164,19 @@
 单文件获取失败不阻断其他文件，已知路径保留待重试状态；目录扫描失败或 `Retry-After` 超过 60 秒时停止本轮并暂停删除对账。删除知识条目受「同步删除」开关控制，单文件大小沿用 `MAX_FILE_SIZE_MB`。已同步的数据源不能改绑其他资料库，需新建数据源。
 
 配置、格式限制、失败恢复与删除边界见 [Seafile 接入](25-seafile.md)。
+
+#### 企业微信微盘（`connector/wecom/`）
+
+1. 在企业微信管理后台创建自建应用，取得企业 ID（CorpID）与应用 Secret，并把应用加入「协作 → 微盘 → API → 可调用接口的应用」。
+2. 添加「企业微信微盘」数据源，填写 CorpID 与 Secret；私有代理可通过可选的 API 地址覆盖 `https://qyapi.weixin.qq.com`。
+3. 测试连接后，输入目标微盘的 `spaceid` 并点击「加载空间」。微盘没有「列出空间」的接口，因此空间 ID 由用户指定，类似飞书云盘需要 folder_token。
+4. 在资源树中勾选空间根目录、文件夹或单个文件，然后发起首次同步；文件按 `<空间名>/<文件夹...>/<文件名>` 进入知识库，来源显示为「企业微信」。
+
+同步先调用 `space_info` 读取空间名，再以 `file_list` 逐层分页（每页 1000）遍历。文件指纹由 `sha`（缺失时用 `md5`）、修改时间与大小组成，未变化的文件不重复下载；下载分两步：`file_download` 取得 2 小时有效的下载地址和 cookie，再携带该 cookie 读取字节。每 50 次游标变更保存检查点。
+
+`file_type` 为 1 的是文件夹、2 是普通文件，3–6 为微文档（文档 / 表格 / 收集表 / 幻灯片）。在线文档、表格和收集表可通过数据源设置中的 `settings.doc_ids`（`fileid:docid`）绑定后，经微文档内容接口读取并转为 Markdown 入库；未绑定的微文档和幻灯片在选择器中不展示、同步时跳过。仅同步 WeKnora 支持的扩展名，单文件大小沿用 `MAX_FILE_SIZE_MB`。凭据失效（`errcode` 40001 / 40013 / 40014 / 42001 / 48001 / 50002）会以 `ErrInvalidCredentials` 结束本轮，不会把错误混进单文件失败；单文件失败按错误条目隔离并保留待重试状态，目录列举失败或 `Retry-After` 超过 60 秒时停止本轮并暂停删除对账。已同步的数据源不能改绑其他空间。
+
+配置、权限准备、可见范围与删除边界见 [企业微信微盘数据源](29-wecom-wedrive.md)。
 
 #### 腾讯 IMA（`connector/ima/`）
 
@@ -372,7 +386,7 @@ flowchart LR
 
 - **防御性取消**：数据源或知识库已被删除时，把 SyncLog 置为 `canceled` 并返回 nil（不再重试）。
 - **两条抓取路径**：连接器实现了 `StreamingConnector` 走 `processSyncStreaming`（流式）；否则按 `ForceFull || SyncMode==full` 走 `FetchAll`，或带上 `ParseSyncCursor()` 的游标走 `FetchIncremental`（批量）。
-- **流式路径的游标策略**（`streamStartCursor`）：用户触发的全量同步在**首次尝试**时丢弃游标全量抓取；Asynq **重试**（attempt > 0）以及所有增量同步都从最后一个 checkpoint 续传。实现了 `FullStreamingConnector` 的连接器（包括 Feishu/Lark Wiki 与云盘、Seafile、Nextcloud、Confluence）在全量同步时改走 `FetchFullStream`：重新抓取全部条目，同时保留旧游标作为删除对账基线。
+- **流式路径的游标策略**（`streamStartCursor`）：用户触发的全量同步在**首次尝试**时丢弃游标全量抓取；Asynq **重试**（attempt > 0）以及所有增量同步都从最后一个 checkpoint 续传。实现了 `FullStreamingConnector` 的连接器（包括 Feishu/Lark Wiki 与云盘、Seafile、Nextcloud、企业微信微盘、Confluence）在全量同步时改走 `FetchFullStream`：重新抓取全部条目，同时保留旧游标作为删除对账基线。
 - **入库核心 `applyFetchedItem` → `ingestItem`**：
   - `IsDeleted=true` 且 `sync_deletions=true` 时，按租户、知识库、数据源 ID 和 external_id 查找并真实删除对应知识；关闭同步删除则保留已有知识。删除能力还取决于连接器是否提供可靠的删除检测；
   - 有 `Content` 字节 → 包装成 `multipart.FileHeader` 走 `KnowledgeService.CreateKnowledgeFromFile`（完整文档解析流水线）；只有 `URL` → 走 `CreateKnowledgeFromURL` 由 WeKnora 下载解析；
@@ -516,7 +530,7 @@ type StreamingConnector interface {
 }
 ```
 
-任务超时后可从最近的 checkpoint 继续处理。Asynq 同步任务超时为 2 小时，流式路径按条目推进，避免缓存全部文件正文。Feishu/Lark（知识库与云盘）、GitLab、企业微信微盘和 Confluence 连接器实现了 `StreamingConnector`；Feishu/Lark、Seafile、Nextcloud 和 Confluence 另实现 `FullStreamingConnector`，全量同步也能对账删除。钉钉目前走 batch `FetchAll`/`FetchIncremental`/`FetchAllFromCursor`，超大知识库建议使用增量模式以免一次装入全部 Markdown。
+任务超时后可从最近的 checkpoint 继续处理。Asynq 同步任务超时为 2 小时，流式路径按条目推进，避免缓存全部文件正文。Feishu/Lark（知识库与云盘）、GitLab、企业微信微盘（`wecom`、`wecom_drive`）和 Confluence 连接器实现了 `StreamingConnector`；Feishu/Lark、Seafile、Nextcloud、企业微信微盘（`wecom`）和 Confluence 另实现 `FullStreamingConnector`，全量同步也能对账删除。钉钉目前走 batch `FetchAll`/`FetchIncremental`/`FetchAllFromCursor`，超大知识库建议使用增量模式以免一次装入全部 Markdown。
 
 #### ConnectorRegistry：注册与查找
 
@@ -536,10 +550,11 @@ registry.Register(rssConnector.NewConnector())                      // rss
 registry.Register(gitlabConnector.NewConnector())                   // gitlab
 registry.Register(seafileConnector.NewConnector())                  // seafile
 registry.Register(nextcloudConnector.NewConnector())                // nextcloud
+registry.Register(wecomConnector.NewConnector())                    // wecom
 registry.Register(wecomdriveConnector.NewConnector())               // wecom_drive
 ```
 
-> 注意：`connector.go` 中的 `ConnectorMetadataRegistry` 仍包含尚未实现的连接器（GitHub、Google Drive、OneDrive、Web Crawler、Slack、IMAP 等）。当前实际注册可用的类型为：`feishu`、`lark`、`feishu_drive`、`lark_drive`、`notion`、`confluence`、`yuque`、`dingtalk`、`ima`、`rss`、`gitlab`、`seafile`、`nextcloud`、`wecom_drive`。未注册类型在创建数据源时会被 `connectorRegistry.Get()` 以 `ErrConnectorNotFound` 拒绝。
+> 注意：`connector.go` 中的 `ConnectorMetadataRegistry` 仍包含尚未实现的连接器（GitHub、Google Drive、OneDrive、Web Crawler、Slack、IMAP 等）。当前实际注册可用的类型为：`feishu`、`lark`、`feishu_drive`、`lark_drive`、`notion`、`confluence`、`yuque`、`dingtalk`、`ima`、`rss`、`gitlab`、`seafile`、`nextcloud`、`wecom`、`wecom_drive`。未注册类型在创建数据源时会被 `connectorRegistry.Get()` 以 `ErrConnectorNotFound` 拒绝。
 
 ### 数据模型（internal/types/datasource.go）
 

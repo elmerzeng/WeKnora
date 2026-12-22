@@ -45,6 +45,10 @@ const (
 	ConnectorTypeIMA         = "ima"
 	ConnectorTypeSeafile     = "seafile"
 	ConnectorTypeNextcloud   = "nextcloud"
+	// ConnectorTypeWeCom syncs 微盘 (WeDrive) files from a WeCom (企业微信)
+	// self-built application. WeDrive exposes no "list spaces" API, so the data
+	// source binds one user-supplied root spaceid.
+	ConnectorTypeWeCom = "wecom"
 
 	// Sync modes
 	SyncModeIncremental = "incremental"
