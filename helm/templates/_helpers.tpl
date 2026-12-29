@@ -158,6 +158,20 @@ Return the Redis image with tag.
 {{- end }}
 
 {{/*
+Return the MinIO image with tag.
+*/}}
+{{- define "weknora.minio.image" -}}
+{{- printf "%s:%s" .Values.minio.image.repository .Values.minio.image.tag }}
+{{- end }}
+
+{{/*
+Return the Qdrant image with tag.
+*/}}
+{{- define "weknora.qdrant.image" -}}
+{{- printf "%s:%s" .Values.qdrant.image.repository .Values.qdrant.image.tag }}
+{{- end }}
+
+{{/*
 Return the Neo4j image with tag.
 */}}
 {{- define "weknora.neo4j.image" -}}

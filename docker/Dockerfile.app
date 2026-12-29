@@ -3,25 +3,53 @@ FROM --platform=$TARGETPLATFORM node:24-bookworm-slim@sha256:ba849c60be29959425b
 WORKDIR /build
 # Use the same optional Debian mirror as the Go builder and runtime stages.
 ARG APK_MIRROR_ARG
-# This base image has no CA certificates. Install them from the original HTTP
-# Debian source before swapping in a mirror: mirrors.tencent.com redirects
-# apt to HTTPS, and that handshake fails without a trust store.
-RUN if [ -n "$APK_MIRROR_ARG" ]; then \
-        apt-get update && \
-        apt-get install -y --no-install-recommends ca-certificates && \
-        rm -rf /var/lib/apt/lists/* && \
-        sed -i "s@deb.debian.org@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
-    fi && \
+# Optional mirrors for the Rust toolchain and the npm registry used below.
+# Empty values keep the official endpoints, so CI and non-CN builds are
+# unaffected. They exist because rustup and pnpm both talk to hosts that are
+# slow or blocked from mainland networks.
+ARG RUSTUP_DIST_SERVER=""
+ARG RUSTUP_UPDATE_ROOT=""
+ARG CARGO_REGISTRY_MIRROR=""
+ARG NPM_REGISTRY=""
+# Swap the mirror *before* installing ca-certificates: apt authenticates the
+# index with the Debian archive keyring, not with TLS, so a plain-HTTP mirror
+# works on this CA-less image and one apt pass is enough. deb.debian.org
+# measured ~6 KB/s from the Docker bridge network (~25 minutes per stage) while
+# the USTC mirror did the same work in seconds. APK_BOOTSTRAP_MIRROR overrides
+# the host for this first pass only (set it when APK_MIRROR_ARG is HTTPS-only);
+# both empty keeps the original source.
+ARG APK_BOOTSTRAP_MIRROR=""
+RUN mirror="${APK_BOOTSTRAP_MIRROR:-$APK_MIRROR_ARG}"; \
+    if [ -n "$mirror" ]; then \
+        sed -i "s@deb.debian.org@${mirror}@g" /etc/apt/sources.list.d/debian.sources; \
+    fi; \
     apt-get update && \
-    apt-get install -y --no-install-recommends git python3 ca-certificates curl build-essential cmake pkg-config && \
-    rm -rf /var/lib/apt/lists/*
+    apt-get install -y --no-install-recommends ca-certificates git python3 curl build-essential cmake pkg-config && \
+    rm -rf /var/lib/apt/lists/* && \
+    if [ -n "$APK_BOOTSTRAP_MIRROR" ] && [ "$APK_BOOTSTRAP_MIRROR" != "$APK_MIRROR_ARG" ] && [ -n "$APK_MIRROR_ARG" ]; then \
+        sed -i "s@${APK_BOOTSTRAP_MIRROR}@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
+    fi
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 ENV PATH=/usr/local/cargo/bin:$PATH
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+# Rust toolchain for the BrowserSkill daemon. Kept in its own layer so a mirror
+# switch only rebuilds this step, not the apt install above.
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://static.rust-lang.org}" \
+    RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-https://static.rust-lang.org/rustup}" \
+    sh -s -- -y --profile minimal --default-toolchain stable
+# BrowserSkill's daemon pulls crates (git checkout, then `cargo build`), so the
+# same optional registry mirror applies here. It must be written before the
+# build script runs; `cargo` reads it from $CARGO_HOME/config.toml.
+RUN if [ -n "$CARGO_REGISTRY_MIRROR" ]; then \
+        printf '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nregistry = "sparse+%s/"\n' \
+            "${CARGO_REGISTRY_MIRROR%/}" > "$CARGO_HOME/config.toml"; \
+    fi
 COPY scripts/build_browserskill.sh scripts/browserskill-release.json ./scripts/
 ARG TARGETOS
 ARG TARGETARCH
-RUN bash scripts/build_browserskill.sh /opt/weknora/browserskill "${TARGETOS}/${TARGETARCH}"
+# npm_config_registry is inherited by `npx pnpm` in the build script.
+RUN if [ -n "$NPM_REGISTRY" ]; then export npm_config_registry="$NPM_REGISTRY"; fi; \
+    bash scripts/build_browserskill.sh /opt/weknora/browserskill "${TARGETOS}/${TARGETARCH}"
 
 # Build stage
 FROM golang:1.26-bookworm AS builder
@@ -52,10 +80,45 @@ RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate
 # Copy go mod files. go.mod replace-points anydoc at ./third_party/anydoc-go,
 # so that module's go.mod must exist before `go mod download`.
 COPY go.mod go.sum ./
-COPY third_party/anydoc-go/go.mod third_party/anydoc-go/go.mod
+COPY third_party/anydoc-go ./third_party/anydoc-go
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/download cmd/download
 RUN go run cmd/download/duckdb/duckdb.go
+
+# Link the anydoc parser engine (office docs converted in-process, no
+# Python docreader). Default on so Hub / compose images ship a working
+# engine; pass WITH_ANYDOC=0 to skip the Rust toolchain (~few minutes and
+# ~1 GB of build-stage layers).
+#
+# This layer deliberately sits *before* `COPY . .`: the toolchain and the
+# archive depend only on the anydoc crate sources, and while it sat after the
+# full context copy every source edit (Go, docs, even a README) reran rustup
+# and a release-profile cargo build — the single largest cost of a rebuild.
+# `.dockerignore` keeps the host-side target/, lib/ and patched-anydoc/ out of
+# the later COPY so they cannot overwrite what this layer produced.
+ARG WITH_ANYDOC=1
+# Optional China mirrors: the rustup dist server and a crates registry
+# (sparse index URL, e.g. https://mirrors.ustc.edu.cn/crates.io-index).
+ARG RUSTUP_DIST_SERVER=""
+ARG RUSTUP_UPDATE_ROOT=""
+ARG CARGO_REGISTRY_MIRROR=""
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
+ENV PATH=/usr/local/cargo/bin:$PATH
+COPY scripts/build-anydoc-lib.sh ./scripts/build-anydoc-lib.sh
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    if [ "$WITH_ANYDOC" = "1" ]; then \
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+            RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://static.rust-lang.org}" \
+            RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-https://static.rust-lang.org/rustup}" \
+            sh -s -- -y --profile minimal --default-toolchain stable && \
+        if [ -n "$CARGO_REGISTRY_MIRROR" ]; then \
+            printf '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nregistry = "sparse+%s/"\n' \
+                "${CARGO_REGISTRY_MIRROR%/}" > "$CARGO_HOME/config.toml"; \
+        fi && \
+        ./scripts/build-anydoc-lib.sh; \
+    fi
+
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod bash ./scripts/copy-licenses.sh /license-bundle
 
@@ -68,21 +131,6 @@ ARG BUILD_TIME_ARG
 ENV VERSION=${VERSION_ARG}
 ENV COMMIT_ID=${COMMIT_ID_ARG}
 ENV BUILD_TIME=${BUILD_TIME_ARG}
-
-# Link the anydoc parser engine (office docs converted in-process, no
-# Python docreader). Default on so Hub / compose images ship a working
-# engine; pass WITH_ANYDOC=0 to skip the Rust toolchain (~few minutes and
-# ~1 GB of build-stage layers).
-ARG WITH_ANYDOC=1
-ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
-ENV PATH=/usr/local/cargo/bin:$PATH
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    if [ "$WITH_ANYDOC" = "1" ]; then \
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-            | sh -s -- -y --profile minimal --default-toolchain stable && \
-        ./scripts/build-anydoc-lib.sh; \
-    fi
 
 # Build the application with version info. Mount the Go build cache as well as
 # the module cache: `COPY . .` invalidates this layer on every source change,
@@ -107,6 +155,10 @@ FROM debian:12.12-slim
 WORKDIR /app
 
 ARG APK_MIRROR_ARG
+# Optional mirrors for the runtime installs: a PyPI index and the GitHub base
+# URL the uv installer downloads from. Empty values keep the defaults.
+ARG PIP_INDEX_URL=""
+ARG UV_INSTALLER_GITHUB_BASE_URL=""
 
 # Pairing derives the gateway URL from the user's page origin by default.
 ENV BROWSERSKILL_BINARY=/opt/weknora/browserskill/bsk \
@@ -116,15 +168,14 @@ COPY --from=browserskill /opt/weknora/browserskill /opt/weknora/browserskill
 # Create a non-root user first
 RUN useradd -m -s /bin/bash appuser
 
-# First, install ca-certificates without mirror to ensure HTTPS works
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates && \
-    rm -rf /var/lib/apt/lists/*
-
-# Then switch to mirror if specified and install other packages
-RUN if [ -n "$APK_MIRROR_ARG" ]; then \
-        sed -i "s@deb.debian.org@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
-    fi && \
+# Same ordering as the build stages: swap the mirror first, then install
+# ca-certificates together with everything else in a single apt pass. apt
+# trusts the Debian archive keyring, so the plain-HTTP mirror needs no CA.
+ARG APK_BOOTSTRAP_MIRROR=""
+RUN mirror="${APK_BOOTSTRAP_MIRROR:-$APK_MIRROR_ARG}"; \
+    if [ -n "$mirror" ]; then \
+        sed -i "s@deb.debian.org@${mirror}@g" /etc/apt/sources.list.d/debian.sources; \
+    fi; \
     apt-get update && \
     apt-get install -y --no-install-recommends \
         build-essential postgresql-client default-mysql-client tzdata sed curl bash vim wget \
@@ -133,9 +184,15 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
         nodejs npm \
         gosu \
         ffmpeg qpdf && \
-    python3 -m pip install --break-system-packages --upgrade pip setuptools wheel && \
+    if [ -n "$PIP_INDEX_URL" ]; then \
+        python3 -m pip install --break-system-packages --index-url "$PIP_INDEX_URL" --upgrade pip setuptools wheel; \
+    else \
+        python3 -m pip install --break-system-packages --upgrade pip setuptools wheel; \
+    fi && \
     mkdir -p /home/appuser/.local/bin && \
-    curl -LsSf https://astral.sh/uv/install.sh | CARGO_HOME=/home/appuser/.cargo UV_INSTALL_DIR=/home/appuser/.local/bin sh && \
+    curl -LsSf https://astral.sh/uv/install.sh | \
+        UV_INSTALLER_GITHUB_BASE_URL="${UV_INSTALLER_GITHUB_BASE_URL}" \
+        CARGO_HOME=/home/appuser/.cargo UV_INSTALL_DIR=/home/appuser/.local/bin sh && \
     chown -R appuser:appuser /home/appuser && \
     ln -sf /home/appuser/.local/bin/uvx /usr/local/bin/uvx && \
     chmod +x /usr/local/bin/uvx && \

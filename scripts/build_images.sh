@@ -134,6 +134,13 @@ build_app_image() {
         --build-arg GOPROXY_ARG=${GOPROXY:-"https://goproxy.cn,direct"} \
         --build-arg GOSUMDB_ARG=${GOSUMDB:-"off"} \
         --build-arg APK_MIRROR_ARG="${APK_MIRROR_ARG:-}" \
+        --build-arg APK_BOOTSTRAP_MIRROR="${APK_BOOTSTRAP_MIRROR:-}" \
+        --build-arg RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-}" \
+        --build-arg RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-}" \
+        --build-arg CARGO_REGISTRY_MIRROR="${CARGO_REGISTRY_MIRROR:-}" \
+        --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
+        --build-arg PIP_INDEX_URL="${PIP_INDEX_URL:-}" \
+        --build-arg UV_INSTALLER_GITHUB_BASE_URL="${UV_INSTALLER_GITHUB_BASE_URL:-}" \
         --build-arg VERSION_ARG="$VERSION" \
         --build-arg COMMIT_ID_ARG="$COMMIT_ID" \
         --build-arg BUILD_TIME_ARG="$BUILD_TIME" \

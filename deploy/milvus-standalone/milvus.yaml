@@ -1,0 +1,191 @@
+# Milvus v3.0.7 standalone for the weknora namespace on cluster-190.
+#
+# Mirrors scripts/standalone_embed.sh from the Milvus source tree:
+#   - embedded etcd (no external etcd / no Bitnami chart)
+#   - local storage on a PVC (no MinIO / S3)
+#   - deployments stay standalone (DEPLOY_MODE=STANDALONE is required for
+#     embedded etcd; Milvus panics otherwise)
+#
+# Image is the mirror in the (public) Harbor project `milvus`, so no
+# imagePullSecret is needed. Harbor artifact is amd64+arm64.
+#
+# Apply:
+#   kubectl --kubeconfig ~/.kube/cluster-190.yaml apply -f milvus.yaml
+#
+# The Service is named exactly "milvus" because WeKnora's app defaults
+# MILVUS_ADDRESS to milvus:19530 (docker-compose.yml / .env.example).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: milvus-embed-etcd
+  namespace: weknora
+  labels:
+    app.kubernetes.io/name: milvus
+    app.kubernetes.io/component: standalone
+data:
+  # Same content standalone_embed.sh writes to embedEtcd.yaml.
+  embedEtcd.yaml: |
+    listen-client-urls: http://0.0.0.0:2379
+    advertise-client-urls: http://0.0.0.0:2379
+    quota-backend-bytes: 4294967296
+    auto-compaction-mode: revision
+    auto-compaction-retention: '1000'
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: milvus-data
+  namespace: weknora
+  labels:
+    app.kubernetes.io/name: milvus
+    app.kubernetes.io/component: standalone
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: cephfs-sc
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: milvus
+  namespace: weknora
+  labels:
+    app.kubernetes.io/name: milvus
+    app.kubernetes.io/component: standalone
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: milvus
+      app.kubernetes.io/component: standalone
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: milvus
+        app.kubernetes.io/component: standalone
+    spec:
+      # The image defaults to uid/gid 999 (milvus:milvus), but a freshly
+      # provisioned CephFS subvolume comes up root-owned. fsGroup makes the
+      # kubelet apply ownership; the initContainer is the explicit fallback
+      # used by the image's own docker-compose volume-init step.
+      securityContext:
+        fsGroup: 999
+      initContainers:
+        - name: volume-init
+          image: reg.hrlyit.com/milvus/milvus:v3.0.7
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              marker=/var/lib/milvus/.milvus-volume-owner-999-999
+              if [ ! -e "$marker" ]; then
+                chown -R 999:999 /var/lib/milvus
+                touch "$marker"
+                chown 999:999 "$marker"
+              fi
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/milvus
+      containers:
+        - name: standalone
+          image: reg.hrlyit.com/milvus/milvus:v3.0.7
+          imagePullPolicy: IfNotPresent
+          args: ["milvus", "run", "standalone"]
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+          ports:
+            - name: grpc
+              containerPort: 19530
+            - name: metrics
+              containerPort: 9091
+          env:
+            # Embedded etcd: required because this pod is its own etcd server.
+            - name: ETCD_USE_EMBED
+              value: "true"
+            - name: ETCD_DATA_DIR
+              value: /var/lib/milvus/etcd
+            - name: ETCD_CONFIG_PATH
+              value: /milvus/configs/embedEtcd.yaml
+            # Embedded etcd refuses to start outside standalone deploy mode.
+            - name: DEPLOY_MODE
+              value: STANDALONE
+            # Local storage on the PVC instead of MinIO/S3.
+            - name: COMMON_STORAGETYPE
+              value: local
+          # Message queue is left at the 3.0 standalone default (rocksmq),
+          # exactly like scripts/standalone_embed.sh.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            failureThreshold: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/milvus
+            - name: embed-etcd-config
+              mountPath: /milvus/configs/embedEtcd.yaml
+              subPath: embedEtcd.yaml
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: milvus-data
+        - name: embed-etcd-config
+          configMap:
+            name: milvus-embed-etcd
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: milvus
+  namespace: weknora
+  labels:
+    app.kubernetes.io/name: milvus
+    app.kubernetes.io/component: standalone
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: milvus
+    app.kubernetes.io/component: standalone
+  ports:
+    - name: grpc
+      port: 19530
+      targetPort: grpc
+    - name: metrics
+      port: 9091
+      targetPort: metrics

@@ -122,12 +122,51 @@ spec:
                   name: {{ include "weknora.secretName" . }}
                   key: SYSTEM_AES_KEY
             # Retrieval & Storage
+            # An enabled optional component wins over the static default in
+            # app.env: a deployed MinIO/Qdrant that stays unused is a misconfig.
             - name: RETRIEVE_DRIVER
-              value: {{ .Values.app.env.RETRIEVE_DRIVER | quote }}
+              {{- /*
+                Resolution: explicit app.env.RETRIEVE_DRIVER first (so drivers
+                can be combined, e.g. "postgres,qdrant"), then the enabled
+                component, then the postgres default.
+              */}}
+              value: {{ default (ternary "qdrant" "postgres" .Values.qdrant.enabled) .Values.app.env.RETRIEVE_DRIVER | quote }}
             - name: STORAGE_TYPE
-              value: {{ .Values.app.env.STORAGE_TYPE | quote }}
+              {{- /* Resolution: explicit value, else minio when enabled, else local. */}}
+              value: {{ default (ternary "minio" "local" .Values.minio.enabled) .Values.app.env.STORAGE_TYPE | quote }}
             - name: LOCAL_STORAGE_BASE_DIR
               value: {{ .Values.app.env.LOCAL_STORAGE_BASE_DIR | quote }}
+            - name: PRESIGN_URL_TTL
+              value: {{ .Values.app.env.PRESIGN_URL_TTL | quote }}
+            {{- if .Values.minio.enabled }}
+            # Object storage (MinIO). The chart sets STORAGE_TYPE=minio for you;
+            # MINIO_* keys are written into the Secret by secrets.yaml.
+            - name: MINIO_ENDPOINT
+              value: {{ printf "%s:9000" (include "weknora.serviceName" (dict "component" "minio" "context" .)) | quote }}
+            - name: MINIO_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "weknora.secretName" . }}
+                  key: MINIO_ACCESS_KEY_ID
+            - name: MINIO_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "weknora.secretName" . }}
+                  key: MINIO_SECRET_ACCESS_KEY
+            - name: MINIO_BUCKET_NAME
+              value: {{ .Values.minio.bucket | quote }}
+            - name: MINIO_USE_SSL
+              value: "false"
+            {{- end }}
+            {{- if .Values.qdrant.enabled }}
+            # Vector store (Qdrant). gRPC port 6334, not the REST port 6333.
+            - name: QDRANT_HOST
+              value: {{ include "weknora.serviceName" (dict "component" "qdrant" "context" .) | quote }}
+            - name: QDRANT_PORT
+              value: "6334"
+            - name: QDRANT_USE_TLS
+              value: "false"
+            {{- end }}
             # Document reader
             {{- if .Values.docreader.enabled }}
             - name: GRPC_AUTH_TOKEN

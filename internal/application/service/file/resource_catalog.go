@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -254,7 +253,7 @@ func (s *resourceCatalogFileService) GetFileURL(ctx context.Context, filePath st
 		return "", err
 	}
 	if isResource && s.externalURL != "" {
-		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, 2*time.Hour)
+		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, 0)
 		if grantErr != nil {
 			return "", grantErr
 		}

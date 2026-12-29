@@ -18,8 +18,6 @@ import (
 	"gorm.io/gorm"
 )
 
-const defaultResourceGrantTTL = 2 * time.Hour
-
 // ErrResourceNotFound indicates a resource:// handle does not resolve to an
 // active stored resource (either never existed or already marked deleted).
 var ErrResourceNotFound = errors.New("resource not found")
@@ -344,9 +342,7 @@ func (s *resourceCatalog) CreateAccessGrant(ctx context.Context, reference strin
 	if err != nil {
 		return "", err
 	}
-	if ttl <= 0 {
-		ttl = defaultResourceGrantTTL
-	}
+	ttl = secutils.ResolveResourceGrantTTL(ttl)
 	// Opportunistic cleanup keeps high-volume IM rendering from accumulating
 	// expired capability rows; failure is non-fatal to the current grant.
 	_ = s.repo.DeleteExpiredGrants(ctx, time.Now().UTC())

@@ -15,12 +15,32 @@ import (
 const (
 	// presignPath is the URL path for presigned file access.
 	presignPath = "/api/v1/files/presigned"
-	// presignDefaultTTL is the default validity period for presigned URLs.
-	// Kept short because the HMAC key alone authorizes cross-tenant access —
-	// a leaked URL should expire before it can be widely abused. IM clients
-	// typically fetch and cache images within seconds of receipt.
-	presignDefaultTTL = 2 * time.Hour
+	// presignDefaultTTL is the default validity period for presigned URLs:
+	// one month. Override with PRESIGN_URL_TTL when a shorter or longer
+	// lifetime is required.
+	presignDefaultTTL = 30 * 24 * time.Hour
+	// presignTTLEnv overrides presignDefaultTTL with a Go duration ("24h")
+	// or an integer number of seconds.
+	presignTTLEnv = "PRESIGN_URL_TTL"
 )
+
+// resolvePresignTTL picks the TTL for a signed URL: an explicit positive ttl
+// wins, then PRESIGN_URL_TTL, then presignDefaultTTL.
+func resolvePresignTTL(ttl time.Duration) time.Duration {
+	if ttl > 0 {
+		return ttl
+	}
+	raw := strings.TrimSpace(os.Getenv(presignTTLEnv))
+	if raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			return d
+		}
+		if secs, err := strconv.ParseInt(raw, 10, 64); err == nil && secs > 0 {
+			return time.Duration(secs) * time.Second
+		}
+	}
+	return presignDefaultTTL
+}
 
 // SystemHMACKey returns the deployment-wide HMAC key derived from
 // SYSTEM_SIGNING_KEY (falling back to SYSTEM_AES_KEY for existing deployments),
@@ -67,7 +87,7 @@ func SignFileURL(baseURL, filePath string, tenantID uint64, ttl time.Duration) (
 		return "", fmt.Errorf("presign: invalid storage path or owner")
 	}
 	if ttl <= 0 {
-		ttl = presignDefaultTTL
+		ttl = resolvePresignTTL(ttl)
 	}
 	expires := time.Now().Add(ttl).Unix()
 	sig := signPayload(key, filePath, tenantID, expires)

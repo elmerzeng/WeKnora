@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -179,4 +180,61 @@ func TestAmbiguousStoragePathsCannotAuthorizeOrSign(t *testing.T) {
 		assert.False(t, VerifyFileURLSig(p, 17, strconv.FormatInt(expires, 10), sig), p)
 	}
 	assert.Error(t, ValidateKBScopedStoragePath("local://17/docs/17/exports/file", 17))
+}
+
+func TestSignFileURL_TTLOverride(t *testing.T) {
+	t.Setenv("SYSTEM_SIGNING_KEY", "")
+	t.Setenv("SYSTEM_AES_KEY", "weknora-test-aes-key-32bytes!!!")
+
+	filePath := "local://1/abc/img.png"
+	var tenantID uint64 = 1
+
+	expiresFrom := func(signed string) int64 {
+		t.Helper()
+		u, err := url.Parse(signed)
+		require.NoError(t, err)
+		n, err := strconv.ParseInt(u.Query().Get("expires"), 10, 64)
+		require.NoError(t, err)
+		return n
+	}
+
+	t.Run("default", func(t *testing.T) {
+		t.Setenv("PRESIGN_URL_TTL", "")
+		signed, err := SignFileURL("https://weknora.example.com", filePath, tenantID, 0)
+		require.NoError(t, err)
+		got := time.Until(time.Unix(expiresFrom(signed), 0))
+		assert.InDelta(t, presignDefaultTTL.Seconds(), got.Seconds(), 5)
+	})
+
+	t.Run("duration env", func(t *testing.T) {
+		t.Setenv("PRESIGN_URL_TTL", "720h")
+		signed, err := SignFileURL("https://weknora.example.com", filePath, tenantID, 0)
+		require.NoError(t, err)
+		got := time.Until(time.Unix(expiresFrom(signed), 0))
+		assert.InDelta(t, (720 * time.Hour).Seconds(), got.Seconds(), 5)
+	})
+
+	t.Run("seconds env", func(t *testing.T) {
+		t.Setenv("PRESIGN_URL_TTL", "86400")
+		signed, err := SignFileURL("https://weknora.example.com", filePath, tenantID, 0)
+		require.NoError(t, err)
+		got := time.Until(time.Unix(expiresFrom(signed), 0))
+		assert.InDelta(t, (24 * time.Hour).Seconds(), got.Seconds(), 5)
+	})
+
+	t.Run("invalid env falls back", func(t *testing.T) {
+		t.Setenv("PRESIGN_URL_TTL", "not-a-duration")
+		signed, err := SignFileURL("https://weknora.example.com", filePath, tenantID, 0)
+		require.NoError(t, err)
+		got := time.Until(time.Unix(expiresFrom(signed), 0))
+		assert.InDelta(t, presignDefaultTTL.Seconds(), got.Seconds(), 5)
+	})
+
+	t.Run("explicit ttl wins", func(t *testing.T) {
+		t.Setenv("PRESIGN_URL_TTL", "720h")
+		signed, err := SignFileURL("https://weknora.example.com", filePath, tenantID, time.Hour)
+		require.NoError(t, err)
+		got := time.Until(time.Unix(expiresFrom(signed), 0))
+		assert.InDelta(t, time.Hour.Seconds(), got.Seconds(), 5)
+	})
 }

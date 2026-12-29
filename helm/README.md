@@ -334,7 +334,7 @@ pre-existing Service name does not automatically transfer its ownership to Helm.
 |-----------|-------------|---------|
 | `postgresql.enabled` | Enable PostgreSQL | `true` |
 | `postgresql.image.repository` | Image repository | `paradedb/paradedb` |
-| `postgresql.image.tag` | Image tag | `v0.18.9-pg17` |
+| `postgresql.image.tag` | Image tag | `v0.25.11-pg17` |
 | `postgresql.persistence.enabled` | Enable persistence | `true` |
 | `postgresql.persistence.size` | PVC size | `10Gi` |
 
@@ -371,13 +371,41 @@ pre-existing Service name does not automatically transfer its ownership to Helm.
 
 ### Optional Components
 
-These map to docker-compose profiles:
+These map to docker-compose profiles. Each creates its own Deployment, Service
+and (by default) PVC:
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `minio.enabled` | Enable MinIO storage | `false` |
 | `neo4j.enabled` | Enable Neo4j (GraphRAG) | `false` |
 | `qdrant.enabled` | Enable Qdrant vector DB | `false` |
+
+Enabling a component also reconfigures the app, so a deployed component is
+never left unused:
+
+| Component | Effect on the app |
+|-----------|-------------------|
+| `minio` | Sets `STORAGE_TYPE=minio` and injects `MINIO_ENDPOINT`, `MINIO_BUCKET_NAME` (`minio.bucket`, default `weknora`) and the `MINIO_ACCESS_KEY_ID` / `MINIO_SECRET_ACCESS_KEY` Secret keys from `minio.rootUser` / `minio.rootPassword` |
+| `qdrant` | Sets `RETRIEVE_DRIVER=qdrant` and injects `QDRANT_HOST` / `QDRANT_PORT` (gRPC `6334`) |
+
+An explicit `app.env.RETRIEVE_DRIVER` or `app.env.STORAGE_TYPE` always wins over
+the values above, so engines and backends can be combined or pinned. Both
+default to empty; empty resolves to `postgres` / `local`, or to `qdrant` /
+`minio` when that component is enabled.
+
+Combining drivers is supported — they are comma-separated, each is registered
+independently, writes broadcast to every engine, and a failure in one leg does
+not discard results from the others:
+
+```yaml
+app:
+  env:
+    RETRIEVE_DRIVER: postgres,qdrant
+```
+| `neo4j` | Injects `NEO4J_ENABLE=true`, `NEO4J_URI` and the `NEO4J_*` Secret keys from `neo4j.username` / `neo4j.password` |
+
+`minio.rootPassword` and `neo4j.password` are required when their component is
+enabled, and the chart fails to render without them.
 
 ## Security Best Practices
 
